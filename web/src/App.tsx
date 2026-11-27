@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatAmount, roundUpQuarter } from './amounts'
 import { addPortion, db, diversityAt, toggleMark, undoPortion } from './db'
 import { Diversity } from './Diversity'
@@ -8,7 +8,7 @@ import { GroupCard } from './GroupCard'
 import { groups, normAt } from './groups'
 import { ProductSheet } from './ProductSheet'
 import { addDays, dayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
-import { SettingsSheet } from './SettingsSheet'
+import { SettingsPage } from './SettingsPage'
 import { TagSheet } from './TagSheet'
 import { useSwipe } from './useSwipe'
 
@@ -52,6 +52,8 @@ export default function App() {
   const firstDay = useLiveQuery(async () => (await db.portions.orderBy('day').first())?.day ?? null)
 
   const [settings, setSettings] = useState(false)
+  // Постоянная ссылка: страница настроек подписывается на «назад» браузера один раз
+  const closeSettings = useCallback(() => setSettings(false), [])
   const [addingTag, setAddingTag] = useState(false)
   const [addingProduct, setAddingProduct] = useState(false)
 
@@ -202,7 +204,7 @@ export default function App() {
         </div>
       </div>
 
-      {settings && <SettingsSheet norms={norms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={() => setSettings(false)} />}
+      {settings && <SettingsPage norms={norms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={closeSettings} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
       {addingProduct && <ProductSheet day={shownDay} onClose={() => setAddingProduct(false)} />}
       <ErrorToast />

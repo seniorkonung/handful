@@ -1,8 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { amountInput, parseAmount } from './amounts'
 import { db, deleteProduct, deleteTag, diversityAt, type DiversityNorm, type Norm, type Product, type Tag } from './db'
 import { groups, normAt } from './groups'
-import { Sheet } from './Sheet'
 
 type Props = {
   norms: Norm[]
@@ -13,12 +12,20 @@ type Props = {
   onClose: () => void
 }
 
-// Мерки и нормы, названия продуктов и меток; сохраняется всё разом.
+// Отдельная страница поверх главного экрана: мерки и нормы, названия продуктов и меток; сохраняется всё разом.
 // Изменённая норма действует с сегодняшнего дня, прошлые дни остаются при прежней
-export function SettingsSheet({ norms, diversityNorms, products, today, tags, onClose }: Props) {
+export function SettingsPage({ norms, diversityNorms, products, today, tags, onClose }: Props) {
   const current = Object.fromEntries(groups.map((g) => [g.id, normAt(norms, g.id, today)]))
   const [units, setUnits] = useState(() => Object.fromEntries(groups.map((g) => [g.id, current[g.id].unit])))
   const [dailies, setDailies] = useState(() => Object.fromEntries(groups.map((g) => [g.id, amountInput(current[g.id].daily)])))
+  // Страница — запись в истории браузера: системное «назад» закрывает её, а не приложение
+  useEffect(() => {
+    history.pushState({ page: 'settings' }, '')
+    window.addEventListener('popstate', onClose)
+    return () => window.removeEventListener('popstate', onClose)
+  }, [onClose])
+  const close = () => history.back()
+
   const currentDiversity = diversityAt(diversityNorms, today)
   const [diversity, setDiversity] = useState(String(currentDiversity))
   // Названия меток и продуктов по id: id у них не пересекаются
@@ -40,10 +47,10 @@ export function SettingsSheet({ norms, diversityNorms, products, today, tags, on
       for (const p of keptProducts) if (names[p.id].trim() !== p.name) await db.products.update(p.id, { name: names[p.id].trim() })
       for (const id of deleted) await (tags.some((t) => t.id === id) ? deleteTag(id) : deleteProduct(id))
     })
-    onClose()
+    close()
   }
 
-  const inputClass = 'rounded-xl bg-stone-100 px-3 py-2 outline-none'
+  const inputClass = 'rounded-xl bg-white px-3 py-2 shadow-sm outline-none'
 
   function remove(x: Tag | Product, note: string) {
     if (window.confirm(note)) setDeleted((d) => [...d, x.id])
@@ -52,7 +59,7 @@ export function SettingsSheet({ norms, diversityNorms, products, today, tags, on
   // Списки продуктов и меток длинные: свёрнуты в панели, а раскрытые прокручиваются внутри
   function nameList(title: string, items: (Tag | Product)[], label: string, note: (x: Tag | Product) => string) {
     return (
-      <details className="group mb-3 rounded-xl border border-stone-200">
+      <details className="group mb-3 rounded-xl bg-white shadow-sm">
         <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-sm">
           <span>
             {title} <span className="text-stone-400">· {items.length}</span>
@@ -76,10 +83,10 @@ export function SettingsSheet({ norms, diversityNorms, products, today, tags, on
   }
 
   return (
-    <Sheet onClose={onClose}>
-      <div className="flex max-h-[85dvh] flex-col">
-        <div className="flex items-center justify-between pb-3">
-          <button type="button" className="text-sm text-stone-500" onClick={onClose}>
+    <div className="fixed inset-0 z-10 overflow-y-auto bg-stone-50">
+      <div className="mx-auto max-w-xl px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between bg-stone-50 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
+          <button type="button" className="text-sm text-stone-500" onClick={close}>
             Отмена
           </button>
           <h2 className="font-semibold">Настройки</h2>
@@ -88,7 +95,7 @@ export function SettingsSheet({ norms, diversityNorms, products, today, tags, on
           </button>
         </div>
 
-        <div className="overflow-y-auto pb-2">
+        <div>
           <h3 className="mb-2 text-xs text-stone-500">Мерка и норма на день — с сегодняшнего дня</h3>
           <ul className="mb-5 flex flex-col gap-3">
             {groups.map((g) => (
@@ -128,6 +135,6 @@ export function SettingsSheet({ norms, diversityNorms, products, today, tags, on
           {keptTags.length > 0 && nameList('Метки', keptTags, 'Название метки', (x) => `Удалить метку «${x.name}»? Она пропадёт со всех дней.`)}
         </div>
       </div>
-    </Sheet>
+    </div>
   )
 }
