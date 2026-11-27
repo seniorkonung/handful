@@ -45,20 +45,14 @@ export const db = new Dexie('handful') as Dexie & {
   marks: EntityTable<Mark, 'id'>
 }
 
-db.version(1).stores({
+// Без обратной совместимости (ADR 0002): схема объявлена одной версией, при изменении номер растёт,
+// а данные старой схемы не переносятся
+db.version(2).stores({
   portions: 'id, day',
-  norms: 'id',
+  normHistory: 'id',
   tags: 'id, createdAt',
   marks: 'id, day, tagId',
 })
-
-// Нормы получили историю: прежние действуют на все прошлые дни
-db.version(2)
-  .stores({ norms: null, normHistory: 'id' })
-  .upgrade(async (tx) => {
-    const norms = await tx.table('norms').toArray()
-    await tx.table('normHistory').bulkAdd(norms.map((n) => ({ id: `${n.id}:0000-01-01`, group: n.id, from: '0000-01-01', unit: n.unit, daily: n.daily })))
-  })
 
 export async function addPortion(day: string, group: GroupId, amount: number) {
   await db.portions.add({ id: crypto.randomUUID(), day, group, amount, createdAt: Date.now() })
