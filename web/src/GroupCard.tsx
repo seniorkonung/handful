@@ -65,7 +65,7 @@ export function GroupCard({ name, unit, target, eaten, caption, onEat, onUndo, o
                 <button
                   key={p.label}
                   type="button"
-                  className={`h-9 w-11 rounded-xl text-sm font-medium ${p.amount === 1 ? 'bg-stone-900 text-white' : 'bg-stone-100'}`}
+                  className="h-9 w-11 rounded-xl bg-stone-100 text-sm font-medium"
                   onClick={() => onEat(p.amount)}
                 >
                   {p.label}
