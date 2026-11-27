@@ -49,7 +49,7 @@ export function SettingsSheet({ norms, diversityNorms, products, today, tags, on
     if (window.confirm(note)) setDeleted((d) => [...d, x.id])
   }
 
-  // Списки продуктов и меток длинные, поэтому свёрнуты в панели
+  // Списки продуктов и меток длинные: свёрнуты в панели, а раскрытые прокручиваются внутри
   function nameList(title: string, items: (Tag | Product)[], label: string, note: (x: Tag | Product) => string) {
     return (
       <details className="group mb-3 rounded-xl border border-stone-200">
@@ -61,7 +61,7 @@ export function SettingsSheet({ norms, diversityNorms, products, today, tags, on
             <path d="m9 18 6-6-6-6" />
           </svg>
         </summary>
-        <ul className="flex flex-col gap-2 px-3 pb-3">
+        <ul className="flex max-h-[40dvh] flex-col gap-2 overflow-y-auto px-3 pb-3">
           {items.map((x) => (
             <li key={x.id} className="flex gap-2">
               <input aria-label={label} value={names[x.id]} onChange={(e) => setNames((n) => ({ ...n, [x.id]: e.target.value }))} className={`${inputClass} min-w-0 flex-1`} />
