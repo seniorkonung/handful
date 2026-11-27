@@ -38,20 +38,48 @@ export type Mark = {
   value: string
 }
 
+// Полезный продукт из списка для разнообразия
+export type Product = {
+  id: string
+  name: string
+  group: GroupId
+  createdAt: number
+}
+
+// Продукт съеден в день; за день отмечается один раз, поэтому id — день и продукт
+export type Eaten = {
+  id: string
+  day: string
+  productId: string
+}
+
+// Норма разнообразия — разных продуктов за неделю, действует с дня from до следующей записи
+export type DiversityNorm = {
+  id: string
+  from: string
+  weekly: number
+}
+
 export const db = new Dexie('handful') as Dexie & {
   portions: EntityTable<Portion, 'id'>
   normHistory: EntityTable<Norm, 'id'>
   tags: EntityTable<Tag, 'id'>
   marks: EntityTable<Mark, 'id'>
+  products: EntityTable<Product, 'id'>
+  eaten: EntityTable<Eaten, 'id'>
+  diversityNorms: EntityTable<DiversityNorm, 'id'>
 }
 
 // Без обратной совместимости (ADR 0002): схема объявлена одной версией, при изменении номер растёт,
 // а данные старой схемы не переносятся
-db.version(2).stores({
+db.version(3).stores({
   portions: 'id, day',
   normHistory: 'id',
   tags: 'id, createdAt',
   marks: 'id, day, tagId',
+  products: 'id, createdAt',
+  eaten: 'id, day, productId',
+  diversityNorms: 'id',
 })
 
 export async function addPortion(day: string, group: GroupId, amount: number) {
@@ -80,4 +108,30 @@ export async function deleteTag(id: string) {
     await db.marks.where('tagId').equals(id).delete()
     await db.tags.delete(id)
   })
+}
+
+export async function createProduct(name: string, group: GroupId) {
+  const product: Product = { id: crypto.randomUUID(), name, group, createdAt: Date.now() }
+  await db.products.add(product)
+  return product
+}
+
+export async function toggleEaten(day: string, productId: string) {
+  const id = `${day}:${productId}`
+  if (await db.eaten.get(id)) await db.eaten.delete(id)
+  else await db.eaten.put({ id, day, productId })
+}
+
+export async function deleteProduct(id: string) {
+  await db.transaction('rw', db.products, db.eaten, async () => {
+    await db.eaten.where('productId').equals(id).delete()
+    await db.products.delete(id)
+  })
+}
+
+// Без записи норма разнообразия — 35: ориентир «30 растений в неделю» плюс источники белка
+export const defaultDiversity = 35
+
+export function diversityAt(norms: DiversityNorm[], day: string) {
+  return norms.filter((n) => n.from <= day).sort((a, b) => a.from.localeCompare(b.from)).at(-1)?.weekly ?? defaultDiversity
 }

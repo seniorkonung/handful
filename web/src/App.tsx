@@ -1,11 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { formatAmount, roundUpQuarter } from './amounts'
-import { addPortion, db, markDay, undoPortion, type Mark } from './db'
+import { addPortion, db, diversityAt, markDay, undoPortion, type Mark } from './db'
+import { Diversity } from './Diversity'
 import { ErrorToast } from './ErrorToast'
 import { GroupCard } from './GroupCard'
 import { groups, normAt } from './groups'
 import { MarkSheet } from './MarkSheet'
+import { ProductSheet } from './ProductSheet'
 import { addDays, dayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
 import { SettingsSheet } from './SettingsSheet'
 import { TagSheet } from './TagSheet'
@@ -25,7 +27,7 @@ function useNow() {
 
 const sum = (amounts: { amount: number }[]) => amounts.reduce((s, p) => s + p.amount, 0)
 
-// Остатки дневных или недельных норм по группам и метки дня
+// Остатки дневных или недельных норм по группам, разнообразие за неделю и метки дня
 export default function App() {
   const now = useNow()
   const [unit, setUnit] = useState<Unit>('day')
@@ -44,15 +46,19 @@ export default function App() {
   const marks = useLiveQuery(() => db.marks.where('day').between(weekFrom, weekTo, true, false).toArray(), [weekFrom, weekTo])
   const norms = useLiveQuery(() => db.normHistory.toArray())
   const tags = useLiveQuery(() => db.tags.orderBy('createdAt').toArray())
+  const products = useLiveQuery(() => db.products.toArray())
+  const eaten = useLiveQuery(() => db.eaten.toArray())
+  const diversityNorms = useLiveQuery(() => db.diversityNorms.toArray())
   // Первый день с отмеченной порцией: дни до него — до начала учёта, а не недобор
   const firstDay = useLiveQuery(async () => (await db.portions.orderBy('day').first())?.day ?? null)
 
   const [settings, setSettings] = useState(false)
   const [addingTag, setAddingTag] = useState(false)
   const [editingMark, setEditingMark] = useState<Mark | null>(null)
+  const [addingProduct, setAddingProduct] = useState(false)
 
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
-  if (!portions || !marks || !norms || !tags || firstDay === undefined) return <div ref={root} className="min-h-dvh" />
+  if (!portions || !marks || !norms || !tags || !products || !eaten || !diversityNorms || firstDay === undefined) return <div ref={root} className="min-h-dvh" />
 
   const today = dayKey(now)
   const shownDay = dayKey(start)
@@ -156,6 +162,17 @@ export default function App() {
           })}
         </ul>
 
+        <Diversity
+          unit={unit}
+          shownDay={shownDay}
+          weekDays={weekDays}
+          now={now}
+          products={products}
+          eaten={eaten}
+          norm={diversityAt(diversityNorms, weekDays.filter((d) => d <= today).at(-1)!)}
+          onAdd={() => setAddingProduct(true)}
+        />
+
         <h2 className="mt-6 mb-2 px-1 text-sm text-stone-500">Метки</h2>
         <div className="flex flex-wrap gap-2">
           {unit === 'day' ? (
@@ -188,8 +205,9 @@ export default function App() {
         </div>
       </div>
 
-      {settings && <SettingsSheet norms={norms} today={today} tags={tags} onClose={() => setSettings(false)} />}
+      {settings && <SettingsSheet norms={norms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={() => setSettings(false)} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
+      {addingProduct && <ProductSheet day={shownDay} onClose={() => setAddingProduct(false)} />}
       {editingMark && <MarkSheet mark={editingMark} name={tags.find((t) => t.id === editingMark.tagId)?.name ?? ''} onClose={() => setEditingMark(null)} />}
       <ErrorToast />
     </>

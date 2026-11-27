@@ -1,37 +1,69 @@
 import { useState } from 'react'
 import { amountInput, parseAmount } from './amounts'
-import { db, deleteTag, type Norm, type Tag } from './db'
+import { db, deleteProduct, deleteTag, diversityAt, type DiversityNorm, type Norm, type Product, type Tag } from './db'
 import { groups, normAt } from './groups'
 import { Sheet } from './Sheet'
 
-// Мерки и дневные нормы групп, названия меток; сохраняется всё разом.
+type Props = {
+  norms: Norm[]
+  diversityNorms: DiversityNorm[]
+  products: Product[]
+  today: string
+  tags: Tag[]
+  onClose: () => void
+}
+
+// Мерки и нормы, названия продуктов и меток; сохраняется всё разом.
 // Изменённая норма действует с сегодняшнего дня, прошлые дни остаются при прежней
-export function SettingsSheet({ norms, today, tags, onClose }: { norms: Norm[]; today: string; tags: Tag[]; onClose: () => void }) {
+export function SettingsSheet({ norms, diversityNorms, products, today, tags, onClose }: Props) {
   const current = Object.fromEntries(groups.map((g) => [g.id, normAt(norms, g.id, today)]))
   const [units, setUnits] = useState(() => Object.fromEntries(groups.map((g) => [g.id, current[g.id].unit])))
   const [dailies, setDailies] = useState(() => Object.fromEntries(groups.map((g) => [g.id, amountInput(current[g.id].daily)])))
-  const [names, setNames] = useState(() => Object.fromEntries(tags.map((t) => [t.id, t.name])))
+  const currentDiversity = diversityAt(diversityNorms, today)
+  const [diversity, setDiversity] = useState(String(currentDiversity))
+  // Названия меток и продуктов по id: id у них не пересекаются
+  const [names, setNames] = useState(() => Object.fromEntries([...tags, ...products].map((x) => [x.id, x.name])))
   const [deleted, setDeleted] = useState<string[]>([])
 
   const parsed = groups.map((g) => ({ group: g.id, unit: units[g.id].trim() || g.unit, daily: parseAmount(dailies[g.id]) }))
-  const kept = tags.filter((t) => !deleted.includes(t.id))
-  const valid = parsed.every((n) => n.daily !== null) && kept.every((t) => names[t.id].trim())
+  const weekly = /^\d+$/.test(diversity.trim()) ? Number(diversity.trim()) : null
+  const keptTags = tags.filter((t) => !deleted.includes(t.id))
+  const keptProducts = products.filter((p) => !deleted.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+  const valid = parsed.every((n) => n.daily !== null) && weekly !== null && [...keptTags, ...keptProducts].every((x) => names[x.id].trim())
 
   async function save() {
     const changed = parsed.filter((n) => n.unit !== current[n.group].unit || n.daily !== current[n.group].daily)
-    await db.transaction('rw', db.normHistory, db.tags, db.marks, async () => {
+    await db.transaction('rw', [db.normHistory, db.diversityNorms, db.tags, db.marks, db.products, db.eaten], async () => {
       await db.normHistory.bulkPut(changed.map((n) => ({ ...n, id: `${n.group}:${today}`, from: today, daily: n.daily ?? 0 })))
-      for (const t of kept) if (names[t.id].trim() !== t.name) await db.tags.update(t.id, { name: names[t.id].trim() })
-      for (const id of deleted) await deleteTag(id)
+      if (weekly !== currentDiversity) await db.diversityNorms.put({ id: today, from: today, weekly: weekly! })
+      for (const t of keptTags) if (names[t.id].trim() !== t.name) await db.tags.update(t.id, { name: names[t.id].trim() })
+      for (const p of keptProducts) if (names[p.id].trim() !== p.name) await db.products.update(p.id, { name: names[p.id].trim() })
+      for (const id of deleted) await (tags.some((t) => t.id === id) ? deleteTag(id) : deleteProduct(id))
     })
     onClose()
   }
 
-  function remove(tag: Tag) {
-    if (window.confirm(`Удалить метку «${tag.name}»? Она пропадёт со всех дней.`)) setDeleted((d) => [...d, tag.id])
+  const inputClass = 'rounded-xl bg-stone-100 px-3 py-2 outline-none'
+
+  function remove(x: Tag | Product, note: string) {
+    if (window.confirm(note)) setDeleted((d) => [...d, x.id])
   }
 
-  const inputClass = 'rounded-xl bg-stone-100 px-3 py-2 outline-none'
+  function nameList(items: (Tag | Product)[], label: string, note: (x: Tag | Product) => string) {
+    return (
+      <ul className="mb-5 flex flex-col gap-2">
+        {items.map((x) => (
+          <li key={x.id} className="flex gap-2">
+            <input aria-label={label} value={names[x.id]} onChange={(e) => setNames((n) => ({ ...n, [x.id]: e.target.value }))} className={`${inputClass} min-w-0 flex-1`} />
+            <button type="button" aria-label={`Удалить: ${x.name}`} className="px-3 text-stone-400" onClick={() => remove(x, note(x))}>
+              ✕
+            </button>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
 
   return (
     <Sheet onClose={onClose}>
@@ -73,25 +105,21 @@ export function SettingsSheet({ norms, today, tags, onClose }: { norms: Norm[]; 
             ))}
           </ul>
 
+          <h3 className="mb-2 text-xs text-stone-500">Разнообразие — разных продуктов за неделю, с сегодняшнего дня</h3>
+          <input
+            aria-label="Норма разнообразия"
+            inputMode="numeric"
+            value={diversity}
+            onChange={(e) => setDiversity(e.target.value)}
+            className={`${inputClass} mb-3 w-20 text-right tabular-nums ${weekly === null ? 'ring-2 ring-red-400' : ''}`}
+          />
+          {keptProducts.length > 0 && nameList(keptProducts, 'Название продукта', (x) => `Удалить продукт «${x.name}»? Его отметки пропадут со всех дней.`)}
+
           <h3 className="mb-2 text-xs text-stone-500">Метки</h3>
-          {kept.length === 0 ? (
+          {keptTags.length === 0 ? (
             <p className="text-sm text-stone-400">Метки добавляются на экране дня</p>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {kept.map((t) => (
-                <li key={t.id} className="flex gap-2">
-                  <input
-                    aria-label="Название метки"
-                    value={names[t.id]}
-                    onChange={(e) => setNames((n) => ({ ...n, [t.id]: e.target.value }))}
-                    className={`${inputClass} min-w-0 flex-1`}
-                  />
-                  <button type="button" aria-label={`Удалить метку ${t.name}`} className="px-3 text-stone-400" onClick={() => remove(t)}>
-                    ✕
-                  </button>
-                </li>
-              ))}
-            </ul>
+            nameList(keptTags, 'Название метки', (x) => `Удалить метку «${x.name}»? Она пропадёт со всех дней.`)
           )}
         </div>
       </div>
