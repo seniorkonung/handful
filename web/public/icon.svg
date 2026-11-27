@@ -1,4 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#ffffff"/>
-  <circle cx="256" cy="256" r="150" fill="#3f8f3a"/>
+  <rect width="512" height="512" rx="112" fill="#fafaf9"/>
+  <g transform="translate(0 -24)">
+    <!-- горка из пяти групп: лежит в ладони, низ закрыт рукой -->
+    <circle cx="196" cy="270" r="40" fill="#f4d35e"/>
+    <circle cx="318" cy="276" r="38" fill="#6b4fb8"/>
+    <circle cx="230" cy="216" r="42" fill="#f2a93b"/>
+    <circle cx="292" cy="214" r="42" fill="#e5483b"/>
+    <circle cx="258" cy="266" r="46" fill="#3f8f3a"/>
+    <!-- большой палец -->
+    <path d="M142 300 L136 250" stroke="#e8a77b" stroke-width="44" stroke-linecap="round"/>
+    <!-- ладонь горстью, пальцы справа загибаются вверх -->
+    <path d="M114 292 C 116 372, 182 420, 262 420 C 342 420, 398 372, 412 300 C 416 278, 402 266, 386 272 C 374 277, 368 290, 362 300 C 330 322, 290 330, 256 330 C 206 330, 160 318, 114 292 Z" fill="#e8a77b"/>
+    <!-- складки пальцев -->
+    <path d="M330 386 C 356 370, 376 348, 388 322 M300 400 C 326 390, 348 374, 364 354" fill="none" stroke="#d18a5c" stroke-width="10" stroke-linecap="round"/>
+  </g>
 </svg>
