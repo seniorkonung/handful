@@ -1,12 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
-import { dayTarget, formatAmount } from './amounts'
+import { formatAmount, roundUpQuarter } from './amounts'
 import { addPortion, db, markDay, undoPortion, type Mark } from './db'
 import { ErrorToast } from './ErrorToast'
 import { GroupCard } from './GroupCard'
-import { groups, normOf } from './groups'
+import { groups, normAt } from './groups'
 import { MarkSheet } from './MarkSheet'
-import { addDays, dayKey, daysBetween, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
+import { addDays, dayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
 import { SettingsSheet } from './SettingsSheet'
 import { TagSheet } from './TagSheet'
 import { useSwipe } from './useSwipe'
@@ -42,7 +42,7 @@ export default function App() {
   const weekTo = dayKey(addDays(startOfWeek(start), 7))
   const portions = useLiveQuery(() => db.portions.where('day').between(weekFrom, weekTo, true, false).toArray(), [weekFrom, weekTo])
   const marks = useLiveQuery(() => db.marks.where('day').between(weekFrom, weekTo, true, false).toArray(), [weekFrom, weekTo])
-  const norms = useLiveQuery(() => db.norms.toArray())
+  const norms = useLiveQuery(() => db.normHistory.toArray())
   const tags = useLiveQuery(() => db.tags.orderBy('createdAt').toArray())
   // Первый день с отмеченной порцией: дни до него — до начала учёта, а не недобор
   const firstDay = useLiveQuery(async () => (await db.portions.orderBy('day').first())?.day ?? null)
@@ -54,13 +54,15 @@ export default function App() {
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
   if (!portions || !marks || !norms || !tags || firstDay === undefined) return <div ref={root} className="min-h-dvh" />
 
+  const today = dayKey(now)
   const shownDay = dayKey(start)
   // День, куда идут отмеченные порции: показанный день, в неделе — сегодня; в прошлой неделе отмечать нельзя
-  const actionDay = unit === 'day' ? shownDay : offset === 0 ? dayKey(now) : null
-  // Прошлые дни недели, по которым считается недобор, и оставшиеся дни вместе с показанным
-  const pastDays = firstDay === null ? 0 : Math.max(0, Math.min(daysBetween(weekFrom, shownDay), daysBetween(firstDay, shownDay)))
-  const daysLeft = daysBetween(shownDay, weekTo)
-  const noNorms = groups.every((g) => normOf(norms, g.id).daily === 0)
+  const actionDay = unit === 'day' ? shownDay : offset === 0 ? today : null
+  const weekDays = Array.from({ length: 7 }, (_, i) => dayKey(addDays(startOfWeek(start), i)))
+  // Прошлые дни недели, по которым считается недобор: дни до первой отмеченной порции — до начала учёта
+  const pastDays = weekDays.filter((d) => d < shownDay && firstDay !== null && d >= firstDay)
+  const daysLeft = weekDays.filter((d) => d >= shownDay).length
+  const noNorms = groups.every((g) => normAt(norms, g.id, today).daily === 0)
 
   const tabClass = (active: boolean) => `shrink-0 rounded-full px-3 py-1.5 text-sm ${active ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`
   const arrowClass = 'flex size-9 items-center justify-center rounded-full disabled:opacity-30'
@@ -120,17 +122,21 @@ export default function App() {
 
         <ul className="flex flex-col gap-2">
           {groups.map((g) => {
-            const norm = normOf(norms, g.id)
             const own = portions.filter((p) => p.group === g.id)
+            const dailyAt = (day: string) => normAt(norms, g.id, day).daily
             let target: number
             let eaten: number
             let caption: string
             if (unit === 'day') {
-              target = dayTarget(norm.daily, pastDays, daysLeft, sum(own.filter((p) => p.day < shownDay)))
+              // Недобор прошлых дней поровну на оставшиеся дни недели; перебор цель не уменьшает
+              const planned = pastDays.reduce((s, d) => s + dailyAt(d), 0)
+              const debt = roundUpQuarter(Math.max(0, planned - sum(own.filter((p) => p.day < shownDay))) / daysLeft)
+              const daily = dailyAt(shownDay)
+              target = daily + debt
               eaten = sum(own.filter((p) => p.day === shownDay))
-              caption = target > norm.daily ? `из ${formatAmount(target)}: норма ${formatAmount(norm.daily)} + ${formatAmount(target - norm.daily)} недобора` : `из ${formatAmount(target)}`
+              caption = debt > 0 ? `из ${formatAmount(target)}: норма ${formatAmount(daily)} + ${formatAmount(debt)} недобора` : `из ${formatAmount(target)}`
             } else {
-              target = norm.daily * 7
+              target = weekDays.reduce((s, d) => s + dailyAt(d), 0)
               eaten = sum(own)
               caption = `из ${formatAmount(target)} за неделю`
             }
@@ -138,8 +144,7 @@ export default function App() {
               <GroupCard
                 key={g.id}
                 name={g.name}
-                unit={norm.unit}
-                daily={norm.daily}
+                unit={normAt(norms, g.id, unit === 'day' ? shownDay : weekDays.filter((d) => d <= today).at(-1)!).unit}
                 target={target}
                 eaten={eaten}
                 caption={caption}
@@ -183,7 +188,7 @@ export default function App() {
         </div>
       </div>
 
-      {settings && <SettingsSheet norms={norms} tags={tags} onClose={() => setSettings(false)} />}
+      {settings && <SettingsSheet norms={norms} today={today} tags={tags} onClose={() => setSettings(false)} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
       {editingMark && <MarkSheet mark={editingMark} name={tags.find((t) => t.id === editingMark.tagId)?.name ?? ''} onClose={() => setEditingMark(null)} />}
       <ErrorToast />

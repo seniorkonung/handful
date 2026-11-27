@@ -24,15 +24,6 @@ export function dayKey(day: Date) {
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
 }
 
-// Дней от a до b по ключам дней; через UTC, чтобы переход на летнее время не сдвигал счёт
-export function daysBetween(a: string, b: string) {
-  const utc = (key: string) => {
-    const [y, m, d] = key.split('-').map(Number)
-    return Date.UTC(y, m - 1, d)
-  }
-  return Math.round((utc(b) - utc(a)) / 86_400_000)
-}
-
 // Календарный период со сдвигом от текущего: [start, end)
 export function periodOf(unit: Unit, offset: number, now: Date) {
   if (unit === 'day') {

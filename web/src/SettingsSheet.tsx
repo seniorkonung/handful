@@ -1,23 +1,26 @@
 import { useState } from 'react'
-import { parseAmount } from './amounts'
+import { amountInput, parseAmount } from './amounts'
 import { db, deleteTag, type Norm, type Tag } from './db'
-import { groups, normOf } from './groups'
+import { groups, normAt } from './groups'
 import { Sheet } from './Sheet'
 
-// Мерки и дневные нормы групп, названия меток; сохраняется всё разом
-export function SettingsSheet({ norms, tags, onClose }: { norms: Norm[]; tags: Tag[]; onClose: () => void }) {
-  const [units, setUnits] = useState(() => Object.fromEntries(groups.map((g) => [g.id, normOf(norms, g.id).unit])))
-  const [dailies, setDailies] = useState(() => Object.fromEntries(groups.map((g) => [g.id, String(normOf(norms, g.id).daily || '')])))
+// Мерки и дневные нормы групп, названия меток; сохраняется всё разом.
+// Изменённая норма действует с сегодняшнего дня, прошлые дни остаются при прежней
+export function SettingsSheet({ norms, today, tags, onClose }: { norms: Norm[]; today: string; tags: Tag[]; onClose: () => void }) {
+  const current = Object.fromEntries(groups.map((g) => [g.id, normAt(norms, g.id, today)]))
+  const [units, setUnits] = useState(() => Object.fromEntries(groups.map((g) => [g.id, current[g.id].unit])))
+  const [dailies, setDailies] = useState(() => Object.fromEntries(groups.map((g) => [g.id, amountInput(current[g.id].daily)])))
   const [names, setNames] = useState(() => Object.fromEntries(tags.map((t) => [t.id, t.name])))
   const [deleted, setDeleted] = useState<string[]>([])
 
-  const parsed = groups.map((g) => ({ id: g.id, unit: units[g.id].trim() || g.unit, daily: parseAmount(dailies[g.id]) }))
+  const parsed = groups.map((g) => ({ group: g.id, unit: units[g.id].trim() || g.unit, daily: parseAmount(dailies[g.id]) }))
   const kept = tags.filter((t) => !deleted.includes(t.id))
   const valid = parsed.every((n) => n.daily !== null) && kept.every((t) => names[t.id].trim())
 
   async function save() {
-    await db.transaction('rw', db.norms, db.tags, db.marks, async () => {
-      await db.norms.bulkPut(parsed.map((n) => ({ ...n, daily: n.daily ?? 0 })))
+    const changed = parsed.filter((n) => n.unit !== current[n.group].unit || n.daily !== current[n.group].daily)
+    await db.transaction('rw', db.normHistory, db.tags, db.marks, async () => {
+      await db.normHistory.bulkPut(changed.map((n) => ({ ...n, id: `${n.group}:${today}`, from: today, daily: n.daily ?? 0 })))
       for (const t of kept) if (names[t.id].trim() !== t.name) await db.tags.update(t.id, { name: names[t.id].trim() })
       for (const id of deleted) await deleteTag(id)
     })
@@ -44,7 +47,7 @@ export function SettingsSheet({ norms, tags, onClose }: { norms: Norm[]; tags: T
         </div>
 
         <div className="overflow-y-auto pb-2">
-          <h3 className="mb-2 text-xs text-stone-500">Мерка и норма на день</h3>
+          <h3 className="mb-2 text-xs text-stone-500">Мерка и норма на день — с сегодняшнего дня</h3>
           <ul className="mb-5 flex flex-col gap-3">
             {groups.map((g) => (
               <li key={g.id}>

@@ -1,10 +1,17 @@
-import { formatAmount } from './amounts'
+import { formatAmount, twelfths } from './amounts'
+
+// Доли мерки, которыми отмечается съеденное
+const portions = [
+  { amount: 1, label: '−1' },
+  { amount: 1 / 2, label: '−½' },
+  { amount: 1 / 3, label: '−⅓' },
+  { amount: 1 / 4, label: '−¼' },
+]
 
 type Props = {
   name: string
   unit: string
-  daily: number
-  // Норма показанного периода: в дне — с перенесённым недобором, в неделе — дневная × 7
+  // Норма показанного периода: в дне — с перенесённым недобором, в неделе — сумма дневных норм; 0 — не задана
   target: number
   eaten: number
   caption: string
@@ -15,16 +22,16 @@ type Props = {
   onSetNorm: () => void
 }
 
-export function GroupCard({ name, unit, daily, target, eaten, caption, onEat, onUndo, onSetNorm }: Props) {
-  const left = target - eaten
+export function GroupCard({ name, unit, target, eaten, caption, onEat, onUndo, onSetNorm }: Props) {
+  const left = twelfths(target - eaten)
   return (
     <li className="rounded-2xl bg-white px-4 py-3 shadow-sm">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm text-stone-500">
             {name} · {unit}
           </div>
-          {daily === 0 ? (
+          {target === 0 ? (
             <div className="flex items-baseline gap-2">
               <span className="text-3xl font-semibold tabular-nums">{formatAmount(eaten)}</span>
               <button type="button" className="text-sm text-leaf" onClick={onSetNorm}>
@@ -35,7 +42,7 @@ export function GroupCard({ name, unit, daily, target, eaten, caption, onEat, on
             <>
               <div className="flex items-baseline gap-2">
                 <span className={`text-3xl font-semibold tabular-nums ${left <= 0 ? 'text-leaf' : ''}`}>
-                  {left > 0 ? formatAmount(left) : left < 0 ? `+${formatAmount(-left)}` : '✓'}
+                  {left > 0 ? formatAmount(target - eaten) : left < 0 ? `+${formatAmount(eaten - target)}` : '✓'}
                 </span>
                 <span className="text-sm text-stone-500">{left > 0 ? 'осталось' : left < 0 ? 'сверх нормы' : 'норма выполнена'}</span>
               </div>
@@ -44,25 +51,31 @@ export function GroupCard({ name, unit, daily, target, eaten, caption, onEat, on
           )}
         </div>
         {onEat && (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <>
             {onUndo && (
-              <button type="button" aria-label="Вернуть последнюю порцию" className="flex size-9 items-center justify-center rounded-full text-stone-400" onClick={onUndo}>
+              <button type="button" aria-label="Вернуть последнюю порцию" className="flex size-9 shrink-0 items-center justify-center rounded-full text-stone-400" onClick={onUndo}>
                 <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 14 4 9l5-5" />
                   <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
                 </svg>
               </button>
             )}
-            <button type="button" className="size-11 rounded-full bg-stone-100 font-medium" onClick={() => onEat(0.5)}>
-              −½
-            </button>
-            <button type="button" className="size-11 rounded-full bg-stone-900 font-medium text-white" onClick={() => onEat(1)}>
-              −1
-            </button>
-          </div>
+            <div className="grid shrink-0 grid-cols-2 gap-1">
+              {portions.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className={`h-9 w-11 rounded-xl text-sm font-medium ${p.amount === 1 ? 'bg-stone-900 text-white' : 'bg-stone-100'}`}
+                  onClick={() => onEat(p.amount)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </div>
-      {daily > 0 && (
+      {target > 0 && (
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-100">
           <div className={`h-full rounded-full ${left <= 0 ? 'bg-leaf' : 'bg-stone-400'}`} style={{ width: `${Math.min(100, (eaten / target) * 100)}%` }} />
         </div>

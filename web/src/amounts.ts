@@ -1,14 +1,22 @@
-// Порции меряются с шагом в половинку
+// Порции отмечаются долями мерки: 1, ½, ⅓, ¼. Суммы таких долей кратны двенадцатой,
+// поэтому количества сравниваются и показываются с точностью до двенадцатой
 
-export function roundUpHalf(x: number) {
-  return Math.ceil(x * 2 - 1e-9) / 2
+export const twelfths = (x: number) => Math.round(x * 12)
+
+// Доля перенесённого недобора округляется вверх до четверти, чтобы цель читалась
+export function roundUpQuarter(x: number) {
+  return Math.ceil(x * 4 - 1e-9) / 4
 }
 
+const fractions: Record<number, string> = { 3: '¼', 4: '⅓', 6: '½', 8: '⅔', 9: '¾' }
+
 export function formatAmount(x: number) {
-  const whole = Math.floor(x + 1e-9)
-  const half = x - whole >= 0.5 - 1e-9
-  if (!half) return String(whole)
-  return whole === 0 ? '½' : `${whole}½`
+  const t = twelfths(x)
+  const whole = Math.floor(t / 12)
+  const rest = t % 12
+  if (rest === 0) return String(whole)
+  if (fractions[rest]) return `${whole || ''}${fractions[rest]}`
+  return (t / 12).toFixed(1).replace('.', ',')
 }
 
 // Ввод нормы: пусто — 0, запятая как разделитель; null — не число
@@ -16,13 +24,10 @@ export function parseAmount(s: string) {
   const t = s.trim().replace(',', '.')
   if (t === '') return 0
   const n = Number(t)
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 2) / 2 : null
+  return Number.isFinite(n) && n >= 0 ? twelfths(n) / 12 : null
 }
 
-// Цель дня: дневная норма плюс недобор прошлых дней недели, поровну на оставшиеся дни.
-// pastDays — прошлые дни недели, по которым считается недобор; daysLeft — оставшиеся дни с этим.
-// Перебор прошлых дней цель не уменьшает
-export function dayTarget(daily: number, pastDays: number, daysLeft: number, eatenBefore: number) {
-  const debt = Math.max(0, pastDays * daily - eatenBefore)
-  return roundUpHalf(daily + debt / daysLeft)
+// Норма в поле ввода: десятичная запись, которую parseAmount прочтёт обратно
+export function amountInput(x: number) {
+  return x ? String(+x.toFixed(2)).replace('.', ',') : ''
 }
