@@ -5,10 +5,10 @@ export type GroupId = 'protein' | 'carbs' | 'fats' | 'veggies' | 'fruits'
 // Группы с нормами зашиты в приложение; unit — мерка, пока пользователь не задал свою
 export const groups: { id: GroupId; name: string; unit: string }[] = [
   { id: 'protein', name: 'Белки', unit: 'ладонь' },
-  { id: 'carbs', name: 'Углеводы', unit: 'горсть' },
+  { id: 'carbs', name: 'Углеводы', unit: 'кулак' },
   { id: 'fats', name: 'Жиры', unit: 'большой палец' },
   { id: 'veggies', name: 'Овощи и зелень', unit: 'кулак' },
-  { id: 'fruits', name: 'Фрукты и ягоды', unit: 'горсть' },
+  { id: 'fruits', name: 'Фрукты и ягоды', unit: 'кулак' },
 ]
 
 // Норма группы, действовавшая в день day; до первой записи — мерка по умолчанию и норма не задана
