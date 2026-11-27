@@ -49,21 +49,31 @@ export function SettingsSheet({ norms, diversityNorms, products, today, tags, on
     if (window.confirm(note)) setDeleted((d) => [...d, x.id])
   }
 
-  function nameList(items: (Tag | Product)[], label: string, note: (x: Tag | Product) => string) {
+  // Списки продуктов и меток длинные, поэтому свёрнуты в панели
+  function nameList(title: string, items: (Tag | Product)[], label: string, note: (x: Tag | Product) => string) {
     return (
-      <ul className="mb-5 flex flex-col gap-2">
-        {items.map((x) => (
-          <li key={x.id} className="flex gap-2">
-            <input aria-label={label} value={names[x.id]} onChange={(e) => setNames((n) => ({ ...n, [x.id]: e.target.value }))} className={`${inputClass} min-w-0 flex-1`} />
-            <button type="button" aria-label={`Удалить: ${x.name}`} className="px-3 text-stone-400" onClick={() => remove(x, note(x))}>
-              ✕
-            </button>
-          </li>
-        ))}
-      </ul>
+      <details className="group mb-3 rounded-xl border border-stone-200">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-sm">
+          <span>
+            {title} <span className="text-stone-400">· {items.length}</span>
+          </span>
+          <svg viewBox="0 0 24 24" className="size-4 text-stone-400 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </summary>
+        <ul className="flex flex-col gap-2 px-3 pb-3">
+          {items.map((x) => (
+            <li key={x.id} className="flex gap-2">
+              <input aria-label={label} value={names[x.id]} onChange={(e) => setNames((n) => ({ ...n, [x.id]: e.target.value }))} className={`${inputClass} min-w-0 flex-1`} />
+              <button type="button" aria-label={`Удалить: ${x.name}`} className="px-3 text-stone-400" onClick={() => remove(x, note(x))}>
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
     )
   }
-
 
   return (
     <Sheet onClose={onClose}>
@@ -111,16 +121,11 @@ export function SettingsSheet({ norms, diversityNorms, products, today, tags, on
             inputMode="numeric"
             value={diversity}
             onChange={(e) => setDiversity(e.target.value)}
-            className={`${inputClass} mb-3 w-20 text-right tabular-nums ${weekly === null ? 'ring-2 ring-red-400' : ''}`}
+            className={`${inputClass} mb-5 w-20 text-right tabular-nums ${weekly === null ? 'ring-2 ring-red-400' : ''}`}
           />
-          {keptProducts.length > 0 && nameList(keptProducts, 'Название продукта', (x) => `Удалить продукт «${x.name}»? Его отметки пропадут со всех дней.`)}
 
-          <h3 className="mb-2 text-xs text-stone-500">Метки</h3>
-          {keptTags.length === 0 ? (
-            <p className="text-sm text-stone-400">Метки добавляются на экране дня</p>
-          ) : (
-            nameList(keptTags, 'Название метки', (x) => `Удалить метку «${x.name}»? Она пропадёт со всех дней.`)
-          )}
+          {keptProducts.length > 0 && nameList('Продукты', keptProducts, 'Название продукта', (x) => `Удалить продукт «${x.name}»? Его отметки пропадут со всех дней.`)}
+          {keptTags.length > 0 && nameList('Метки', keptTags, 'Название метки', (x) => `Удалить метку «${x.name}»? Она пропадёт со всех дней.`)}
         </div>
       </div>
     </Sheet>
