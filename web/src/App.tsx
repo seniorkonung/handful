@@ -1,12 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { formatAmount, roundUpQuarter } from './amounts'
-import { addPortion, db, diversityAt, markDay, undoPortion, type Mark } from './db'
+import { addPortion, db, diversityAt, toggleMark, undoPortion } from './db'
 import { Diversity } from './Diversity'
 import { ErrorToast } from './ErrorToast'
 import { GroupCard } from './GroupCard'
 import { groups, normAt } from './groups'
-import { MarkSheet } from './MarkSheet'
 import { ProductSheet } from './ProductSheet'
 import { addDays, dayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
 import { SettingsSheet } from './SettingsSheet'
@@ -54,7 +53,6 @@ export default function App() {
 
   const [settings, setSettings] = useState(false)
   const [addingTag, setAddingTag] = useState(false)
-  const [editingMark, setEditingMark] = useState<Mark | null>(null)
   const [addingProduct, setAddingProduct] = useState(false)
 
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
@@ -178,11 +176,10 @@ export default function App() {
           {unit === 'day' ? (
             <>
               {tags.map((t) => {
-                const mark = marks.find((m) => m.day === shownDay && m.tagId === t.id)
+                const marked = marks.some((m) => m.day === shownDay && m.tagId === t.id)
                 return (
-                  <button key={t.id} type="button" className={chipClass(!!mark)} onClick={() => (mark ? setEditingMark(mark) : void markDay(shownDay, t.id))}>
+                  <button key={t.id} type="button" className={chipClass(marked)} onClick={() => void toggleMark(shownDay, t.id)}>
                     {t.name}
-                    {mark?.value && ` · ${mark.value}`}
                   </button>
                 )
               })}
@@ -208,7 +205,6 @@ export default function App() {
       {settings && <SettingsSheet norms={norms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={() => setSettings(false)} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
       {addingProduct && <ProductSheet day={shownDay} onClose={() => setAddingProduct(false)} />}
-      {editingMark && <MarkSheet mark={editingMark} name={tags.find((t) => t.id === editingMark.tagId)?.name ?? ''} onClose={() => setEditingMark(null)} />}
       <ErrorToast />
     </>
   )

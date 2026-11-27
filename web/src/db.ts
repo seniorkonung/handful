@@ -34,8 +34,6 @@ export type Mark = {
   id: string
   day: string
   tagId: string
-  // Необязательное значение, '' — без значения
-  value: string
 }
 
 // Полезный продукт из списка для разнообразия
@@ -93,8 +91,14 @@ export async function undoPortion(day: string, group: GroupId) {
   if (last) await db.portions.delete(last.id)
 }
 
-export async function markDay(day: string, tagId: string, value = '') {
-  await db.marks.put({ id: `${day}:${tagId}`, day, tagId, value })
+export async function markDay(day: string, tagId: string) {
+  await db.marks.put({ id: `${day}:${tagId}`, day, tagId })
+}
+
+export async function toggleMark(day: string, tagId: string) {
+  const id = `${day}:${tagId}`
+  if (await db.marks.get(id)) await db.marks.delete(id)
+  else await markDay(day, tagId)
 }
 
 export async function createTag(name: string) {
