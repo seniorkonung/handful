@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { formatAmount, roundUpQuarter } from './amounts'
-import { addPortion, db, diversityAt, markDay, undoPortion, type Mark, type Product } from './db'
+import { addPortion, db, diversityAt, markDay, undoPortion, type Mark } from './db'
 import { Diversity } from './Diversity'
 import { ErrorToast } from './ErrorToast'
 import { GroupCard } from './GroupCard'
@@ -56,7 +56,6 @@ export default function App() {
   const [addingTag, setAddingTag] = useState(false)
   const [editingMark, setEditingMark] = useState<Mark | null>(null)
   const [addingProduct, setAddingProduct] = useState(false)
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null)
 
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
   if (!portions || !marks || !norms || !tags || !products || !eaten || !diversityNorms || firstDay === undefined) return <div ref={root} className="min-h-dvh" />
@@ -172,7 +171,6 @@ export default function App() {
           eaten={eaten}
           norm={diversityAt(diversityNorms, weekDays.filter((d) => d <= today).at(-1)!)}
           onAdd={() => setAddingProduct(true)}
-          onEdit={setEditingProduct}
         />
 
         <h2 className="mt-6 mb-2 px-1 text-sm text-stone-500">Метки</h2>
@@ -210,7 +208,6 @@ export default function App() {
       {settings && <SettingsSheet norms={norms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={() => setSettings(false)} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
       {addingProduct && <ProductSheet day={shownDay} onClose={() => setAddingProduct(false)} />}
-      {editingProduct && <ProductSheet day={shownDay} product={editingProduct} onClose={() => setEditingProduct(null)} />}
       {editingMark && <MarkSheet mark={editingMark} name={tags.find((t) => t.id === editingMark.tagId)?.name ?? ''} onClose={() => setEditingMark(null)} />}
       <ErrorToast />
     </>

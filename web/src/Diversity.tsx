@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { toggleEaten, type Eaten, type Product } from './db'
 import { groups } from './groups'
 import { addDays, dayKey, type Unit } from './periods'
@@ -13,13 +12,10 @@ type Props = {
   eaten: Eaten[]
   norm: number
   onAdd: () => void
-  onEdit: (product: Product) => void
 }
 
 // Разные полезные продукты за неделю: в дне продукт отмечается касанием, в неделе только виден
-export function Diversity({ unit, shownDay, weekDays, now, products, eaten, norm, onAdd, onEdit }: Props) {
-  // В режиме правки касание продукта открывает его карточку, а не отмечает
-  const [editing, setEditing] = useState(false)
+export function Diversity({ unit, shownDay, weekDays, now, products, eaten, norm, onAdd }: Props) {
   const today = dayKey(now)
   const inWeek = eaten.filter((e) => e.day >= weekDays[0] && e.day <= weekDays[6])
   const weekIds = new Set(inWeek.map((e) => e.productId))
@@ -40,14 +36,7 @@ export function Diversity({ unit, shownDay, weekDays, now, products, eaten, norm
   return (
     <section className="mt-6">
       <div className="mb-2 flex items-baseline justify-between px-1">
-        <h2 className="text-sm text-stone-500">
-          Разнообразие
-          {unit === 'day' && products.length > 0 && (
-            <button type="button" className={`ml-3 ${editing ? 'font-medium text-leaf' : 'text-stone-400'}`} onClick={() => setEditing((e) => !e)}>
-              {editing ? 'Готово' : 'Изменить'}
-            </button>
-          )}
-        </h2>
+        <h2 className="text-sm text-stone-500">Разнообразие</h2>
         <span className="text-sm text-stone-500 tabular-nums">
           <span className={`text-base font-semibold ${count >= norm ? 'text-leaf' : 'text-stone-900'}`}>{count}</span> из {norm} за неделю
         </span>
@@ -72,14 +61,8 @@ export function Diversity({ unit, shownDay, weekDays, now, products, eaten, norm
               <div className="flex flex-wrap gap-1.5">
                 {own.map((p) =>
                   unit === 'day' ? (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={editing ? 'rounded-full border border-dashed border-stone-400 px-3 py-1.5 text-sm text-stone-700' : chipClass(p)}
-                      onClick={() => (editing ? onEdit(p) : void toggleEaten(shownDay, p.id))}
-                    >
+                    <button key={p.id} type="button" className={chipClass(p)} onClick={() => void toggleEaten(shownDay, p.id)}>
                       {p.name}
-                      {editing && <span className="ml-1.5 text-stone-400">✎</span>}
                     </button>
                   ) : (
                     <span key={p.id} className={chipClass(p)}>
