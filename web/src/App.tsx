@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { formatAmount, roundUpQuarter } from './amounts'
+import { formatAmount } from './amounts'
 import { addPortion, db, diversityAt, toggleMark, undoPortion } from './db'
 import { Diversity } from './Diversity'
 import { ErrorToast } from './ErrorToast'
@@ -38,7 +38,7 @@ export default function App() {
   const root = useRef<HTMLDivElement>(null)
   useSwipe(root, shift)
 
-  // Неделя показанного периода: в режиме дня по ней считается перенесённый недобор
+  // Порции и метки недели показанного периода: в режиме дня из них берётся показанный день
   const weekFrom = dayKey(startOfWeek(start))
   const weekTo = dayKey(addDays(startOfWeek(start), 7))
   const portions = useLiveQuery(() => db.portions.where('day').between(weekFrom, weekTo, true, false).toArray(), [weekFrom, weekTo])
@@ -48,8 +48,6 @@ export default function App() {
   const products = useLiveQuery(() => db.products.toArray())
   const eaten = useLiveQuery(() => db.eaten.toArray())
   const diversityNorms = useLiveQuery(() => db.diversityNorms.toArray())
-  // Первый день с отмеченной порцией: дни до него — до начала учёта, а не недобор
-  const firstDay = useLiveQuery(async () => (await db.portions.orderBy('day').first())?.day ?? null)
 
   const [settings, setSettings] = useState(false)
   // Постоянная ссылка: страница настроек подписывается на «назад» браузера один раз
@@ -58,16 +56,13 @@ export default function App() {
   const [addingProduct, setAddingProduct] = useState(false)
 
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
-  if (!portions || !marks || !norms || !tags || !products || !eaten || !diversityNorms || firstDay === undefined) return <div ref={root} className="min-h-dvh" />
+  if (!portions || !marks || !norms || !tags || !products || !eaten || !diversityNorms) return <div ref={root} className="min-h-dvh" />
 
   const today = dayKey(now)
   const shownDay = dayKey(start)
   // День, куда идут отмеченные порции: показанный день, в неделе — сегодня; в прошлой неделе отмечать нельзя
   const actionDay = unit === 'day' ? shownDay : offset === 0 ? today : null
   const weekDays = Array.from({ length: 7 }, (_, i) => dayKey(addDays(startOfWeek(start), i)))
-  // Прошлые дни недели, по которым считается недобор: дни до первой отмеченной порции — до начала учёта
-  const pastDays = weekDays.filter((d) => d < shownDay && firstDay !== null && d >= firstDay)
-  const daysLeft = weekDays.filter((d) => d >= shownDay).length
   const noNorms = groups.every((g) => normAt(norms, g.id, today).daily === 0)
 
   const tabClass = (active: boolean) => `shrink-0 rounded-full px-3 py-1.5 text-sm ${active ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`
@@ -122,7 +117,7 @@ export default function App() {
 
         {noNorms && (
           <button type="button" className="mb-2 rounded-2xl bg-leaf/10 px-4 py-3 text-left text-sm text-leaf" onClick={() => setSettings(true)}>
-            Задайте мерки и дневные нормы групп — от них считаются остатки
+            Задайте дневные нормы групп — от них считаются остатки
           </button>
         )}
 
@@ -134,13 +129,10 @@ export default function App() {
             let eaten: number
             let caption: string
             if (unit === 'day') {
-              // Недобор прошлых дней поровну на оставшиеся дни недели; перебор цель не уменьшает
-              const planned = pastDays.reduce((s, d) => s + dailyAt(d), 0)
-              const debt = roundUpQuarter(Math.max(0, planned - sum(own.filter((p) => p.day < shownDay))) / daysLeft)
-              const daily = dailyAt(shownDay)
-              target = daily + debt
+              // Норма дня фиксирована: недобор прошлых дней не переносится
+              target = dailyAt(shownDay)
               eaten = sum(own.filter((p) => p.day === shownDay))
-              caption = debt > 0 ? `из ${formatAmount(target)}: норма ${formatAmount(daily)} + ${formatAmount(debt)} недобора` : `из ${formatAmount(target)}`
+              caption = `из ${formatAmount(target)}`
             } else {
               target = weekDays.reduce((s, d) => s + dailyAt(d), 0)
               eaten = sum(own)
@@ -154,6 +146,7 @@ export default function App() {
                 target={target}
                 eaten={eaten}
                 caption={caption}
+                glass={g.glass}
                 onEat={actionDay ? (amount) => void addPortion(actionDay, g.id, amount) : null}
                 onUndo={actionDay && own.some((p) => p.day === actionDay) ? () => void undoPortion(actionDay, g.id) : null}
                 onSetNorm={() => setSettings(true)}

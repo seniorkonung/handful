@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { GroupId } from './groups'
 
-// Съеденная порция группы: целая или половинка мерки
+// Съеденная порция группы: доля мерки
 export type Portion = {
   id: string
   // Ключ дня 'YYYY-MM-DD'

@@ -11,10 +11,12 @@ const portions = [
 type Props = {
   name: string
   unit: string
-  // Норма показанного периода: в дне — с перенесённым недобором, в неделе — сумма дневных норм; 0 — не задана
+  // Норма показанного периода: в дне — дневная, в неделе — сумма дневных норм; 0 — не задана
   target: number
   eaten: number
   caption: string
+  // Доля мерки, которую засчитывает стакан; без неё у группы нет кнопки стакана
+  glass?: number
   // null — отмечать порции нельзя: прошлая неделя
   onEat: ((amount: number) => void) | null
   // null — за день нечего возвращать
@@ -22,7 +24,7 @@ type Props = {
   onSetNorm: () => void
 }
 
-export function GroupCard({ name, unit, target, eaten, caption, onEat, onUndo, onSetNorm }: Props) {
+export function GroupCard({ name, unit, target, eaten, caption, glass, onEat, onUndo, onSetNorm }: Props) {
   const left = twelfths(target - eaten)
   return (
     <li className="rounded-2xl bg-white px-4 py-3 shadow-sm">
@@ -71,6 +73,11 @@ export function GroupCard({ name, unit, target, eaten, caption, onEat, onUndo, o
                   {p.label}
                 </button>
               ))}
+              {glass && (
+                <button type="button" className="col-span-2 h-9 rounded-xl bg-stone-100 text-sm font-medium" onClick={() => onEat(glass)}>
+                  −стакан
+                </button>
+              )}
             </div>
           </>
         )}

@@ -12,11 +12,10 @@ type Props = {
   onClose: () => void
 }
 
-// Отдельная страница поверх главного экрана: мерки и нормы, продукты и метки; сохраняется всё разом.
+// Отдельная страница поверх главного экрана: нормы, продукты и метки; сохраняется всё разом.
 // Изменённая норма действует с сегодняшнего дня, прошлые дни остаются при прежней
 export function SettingsPage({ norms, diversityNorms, products, today, tags, onClose }: Props) {
   const current = Object.fromEntries(groups.map((g) => [g.id, normAt(norms, g.id, today)]))
-  const [units, setUnits] = useState(() => Object.fromEntries(groups.map((g) => [g.id, current[g.id].unit])))
   const [dailies, setDailies] = useState(() => Object.fromEntries(groups.map((g) => [g.id, amountInput(current[g.id].daily)])))
   // Страница — запись в истории браузера: системное «назад» закрывает её, а не приложение
   useEffect(() => {
@@ -37,7 +36,8 @@ export function SettingsPage({ norms, diversityNorms, products, today, tags, onC
   const [newGroup, setNewGroup] = useState<GroupId>('protein')
   const [newTag, setNewTag] = useState('')
 
-  const parsed = groups.map((g) => ({ group: g.id, unit: units[g.id].trim() || g.unit, daily: parseAmount(dailies[g.id]) }))
+  // Мерка группы зашита; норма со старой меркой при сохранении переходит на неё
+  const parsed = groups.map((g) => ({ group: g.id, unit: g.unit, daily: parseAmount(dailies[g.id]) }))
   const weekly = /^\d+$/.test(diversity.trim()) ? Number(diversity.trim()) : null
   const keptTags = tags.filter((t) => !deleted.includes(t.id))
   const keptProducts = products.filter((p) => !deleted.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'ru'))
@@ -114,28 +114,21 @@ export function SettingsPage({ norms, diversityNorms, products, today, tags, onC
         </div>
 
         <div>
-          <h3 className="mb-2 text-xs text-stone-500">Мерка и норма на день — с сегодняшнего дня</h3>
-          <ul className="mb-5 flex flex-col gap-3">
+          <h3 className="mb-2 text-xs text-stone-500">Норма на день — с сегодняшнего дня</h3>
+          <ul className="mb-5 flex flex-col gap-2">
             {groups.map((g) => (
-              <li key={g.id}>
-                <div className="mb-1 text-sm font-medium">{g.name}</div>
-                <div className="flex gap-2">
-                  <input
-                    aria-label={`Мерка: ${g.name}`}
-                    value={units[g.id]}
-                    placeholder={g.unit}
-                    onChange={(e) => setUnits((u) => ({ ...u, [g.id]: e.target.value }))}
-                    className={`${inputClass} min-w-0 flex-1`}
-                  />
-                  <input
-                    aria-label={`Норма на день: ${g.name}`}
-                    inputMode="decimal"
-                    value={dailies[g.id]}
-                    placeholder="0"
-                    onChange={(e) => setDailies((d) => ({ ...d, [g.id]: e.target.value }))}
-                    className={`${inputClass} w-20 text-right tabular-nums ${parseAmount(dailies[g.id]) === null ? 'ring-2 ring-red-400' : ''}`}
-                  />
+              <li key={g.id} className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 text-sm">
+                  <span className="font-medium">{g.name}</span> <span className="text-stone-500">· {g.unit}</span>
                 </div>
+                <input
+                  aria-label={`Норма на день: ${g.name}`}
+                  inputMode="decimal"
+                  value={dailies[g.id]}
+                  placeholder="0"
+                  onChange={(e) => setDailies((d) => ({ ...d, [g.id]: e.target.value }))}
+                  className={`${inputClass} w-20 text-right tabular-nums ${parseAmount(dailies[g.id]) === null ? 'ring-2 ring-red-400' : ''}`}
+                />
               </li>
             ))}
           </ul>

@@ -1,22 +1,11 @@
-// Порции отмечаются долями мерки: 1, ½, ⅓, ¼. Суммы таких долей кратны двенадцатой,
-// поэтому количества сравниваются и показываются с точностью до двенадцатой
+// Порции отмечаются долями мерки: 1, ½, ⅓, ¼ и стакан — ⅙ тарелки белка. Суммы таких долей
+// кратны двенадцатой, поэтому количества сравниваются с точностью до двенадцатой
 
 export const twelfths = (x: number) => Math.round(x * 12)
 
-// Доля перенесённого недобора округляется вверх до четверти, чтобы цель читалась
-export function roundUpQuarter(x: number) {
-  return Math.ceil(x * 4 - 1e-9) / 4
-}
-
-const fractions: Record<number, string> = { 3: '¼', 4: '⅓', 6: '½', 8: '⅔', 9: '¾' }
-
+// Количество показывается десятичной дробью с одним знаком после запятой, целое — без него
 export function formatAmount(x: number) {
-  const t = twelfths(x)
-  const whole = Math.floor(t / 12)
-  const rest = t % 12
-  if (rest === 0) return String(whole)
-  if (fractions[rest]) return `${whole || ''}${fractions[rest]}`
-  return (t / 12).toFixed(1).replace('.', ',')
+  return (twelfths(x) / 12).toFixed(1).replace(/\.0$/, '').replace('.', ',')
 }
 
 // Ввод нормы: пусто — 0, запятая как разделитель; null — не число
