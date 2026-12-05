@@ -11,14 +11,13 @@ export type Portion = {
   createdAt: number
 }
 
-// Мерка и дневная норма группы, действующие с дня from до следующей записи группы:
+// Дневная норма группы, действующая с дня from до следующей записи группы:
 // прошлые дни считаются по нормам, которые действовали тогда
 export type Norm = {
   // Группа и день from: за день у группы одна запись
   id: string
   group: GroupId
   from: string
-  unit: string
   daily: number
 }
 
@@ -70,7 +69,7 @@ export const db = new Dexie('handful') as Dexie & {
 
 // Без обратной совместимости (ADR 0002): схема объявлена одной версией, при изменении номер растёт,
 // а данные старой схемы не переносятся
-db.version(3).stores({
+db.version(4).stores({
   portions: 'id, day',
   normHistory: 'id',
   tags: 'id, createdAt',

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { amountInput, parseAmount } from './amounts'
 import { db, deleteProduct, deleteTag, diversityAt, type DiversityNorm, type Norm, type Product, type Tag } from './db'
-import { groups, normAt, type GroupId } from './groups'
+import { dailyAt, groups, type GroupId } from './groups'
 
 type Props = {
   norms: Norm[]
@@ -15,8 +15,8 @@ type Props = {
 // Отдельная страница поверх главного экрана: нормы, продукты и метки; сохраняется всё разом.
 // Изменённая норма действует с сегодняшнего дня, прошлые дни остаются при прежней
 export function SettingsPage({ norms, diversityNorms, products, today, tags, onClose }: Props) {
-  const current = Object.fromEntries(groups.map((g) => [g.id, normAt(norms, g.id, today)]))
-  const [dailies, setDailies] = useState(() => Object.fromEntries(groups.map((g) => [g.id, amountInput(current[g.id].daily)])))
+  const current = Object.fromEntries(groups.map((g) => [g.id, dailyAt(norms, g.id, today)]))
+  const [dailies, setDailies] = useState(() => Object.fromEntries(groups.map((g) => [g.id, amountInput(current[g.id])])))
   // Страница — запись в истории браузера: системное «назад» закрывает её, а не приложение
   useEffect(() => {
     history.pushState({ page: 'settings' }, '')
@@ -36,8 +36,7 @@ export function SettingsPage({ norms, diversityNorms, products, today, tags, onC
   const [newGroup, setNewGroup] = useState<GroupId>('protein')
   const [newTag, setNewTag] = useState('')
 
-  // Мерка группы зашита; норма со старой меркой при сохранении переходит на неё
-  const parsed = groups.map((g) => ({ group: g.id, unit: g.unit, daily: parseAmount(dailies[g.id]) }))
+  const parsed = groups.map((g) => ({ group: g.id, daily: parseAmount(dailies[g.id]) }))
   const weekly = /^\d+$/.test(diversity.trim()) ? Number(diversity.trim()) : null
   const keptTags = tags.filter((t) => !deleted.includes(t.id))
   const keptProducts = products.filter((p) => !deleted.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'ru'))
@@ -46,7 +45,7 @@ export function SettingsPage({ norms, diversityNorms, products, today, tags, onC
   const valid = parsed.every((n) => n.daily !== null) && weekly !== null && [...keptTags, ...keptProducts, ...added].every((x) => names[x.id].trim())
 
   async function save() {
-    const changed = parsed.filter((n) => n.unit !== current[n.group].unit || n.daily !== current[n.group].daily)
+    const changed = parsed.filter((n) => n.daily !== current[n.group])
     await db.transaction('rw', [db.normHistory, db.diversityNorms, db.tags, db.marks, db.products, db.eaten], async () => {
       await db.normHistory.bulkPut(changed.map((n) => ({ ...n, id: `${n.group}:${today}`, from: today, daily: n.daily ?? 0 })))
       if (weekly !== currentDiversity) await db.diversityNorms.put({ id: today, from: today, weekly: weekly! })

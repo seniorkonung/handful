@@ -12,9 +12,8 @@ export const groups: { id: GroupId; name: string; unit: string; glass?: number }
   { id: 'fruits', name: 'Фрукты и ягоды', unit: 'тарелка' },
 ]
 
-// Норма группы, действовавшая в день day; до первой записи — норма не задана.
-// Мерка хранится в истории: прошлые дни показываются в мерках, которыми тогда считались
-export function normAt(norms: Norm[], group: GroupId, day: string) {
+// Дневная норма группы, действовавшая в день day; до первой записи — норма не задана
+export function dailyAt(norms: Norm[], group: GroupId, day: string) {
   const own = norms.filter((n) => n.group === group && n.from <= day).sort((a, b) => a.from.localeCompare(b.from))
-  return own.at(-1) ?? { unit: groups.find((g) => g.id === group)!.unit, daily: 0 }
+  return own.at(-1)?.daily ?? 0
 }

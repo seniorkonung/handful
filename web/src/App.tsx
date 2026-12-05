@@ -5,7 +5,7 @@ import { addPortion, db, diversityAt, toggleMark, undoPortion } from './db'
 import { Diversity } from './Diversity'
 import { ErrorToast } from './ErrorToast'
 import { GroupCard } from './GroupCard'
-import { groups, normAt } from './groups'
+import { dailyAt, groups } from './groups'
 import { ProductSheet } from './ProductSheet'
 import { addDays, dayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
 import { SettingsPage } from './SettingsPage'
@@ -63,7 +63,7 @@ export default function App() {
   // День, куда идут отмеченные порции: показанный день, в неделе — сегодня; в прошлой неделе отмечать нельзя
   const actionDay = unit === 'day' ? shownDay : offset === 0 ? today : null
   const weekDays = Array.from({ length: 7 }, (_, i) => dayKey(addDays(startOfWeek(start), i)))
-  const noNorms = groups.every((g) => normAt(norms, g.id, today).daily === 0)
+  const noNorms = groups.every((g) => dailyAt(norms, g.id, today) === 0)
 
   const tabClass = (active: boolean) => `shrink-0 rounded-full px-3 py-1.5 text-sm ${active ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`
   const arrowClass = 'flex size-9 items-center justify-center rounded-full disabled:opacity-30'
@@ -124,17 +124,16 @@ export default function App() {
         <ul className="flex flex-col gap-2">
           {groups.map((g) => {
             const own = portions.filter((p) => p.group === g.id)
-            const dailyAt = (day: string) => normAt(norms, g.id, day).daily
             let target: number
             let eaten: number
             let caption: string
             if (unit === 'day') {
               // Норма дня фиксирована: недобор прошлых дней не переносится
-              target = dailyAt(shownDay)
+              target = dailyAt(norms, g.id, shownDay)
               eaten = sum(own.filter((p) => p.day === shownDay))
               caption = `из ${formatAmount(target)}`
             } else {
-              target = weekDays.reduce((s, d) => s + dailyAt(d), 0)
+              target = weekDays.reduce((s, d) => s + dailyAt(norms, g.id, d), 0)
               eaten = sum(own)
               caption = `из ${formatAmount(target)} за неделю`
             }
@@ -142,7 +141,7 @@ export default function App() {
               <GroupCard
                 key={g.id}
                 name={g.name}
-                unit={normAt(norms, g.id, unit === 'day' ? shownDay : weekDays.filter((d) => d <= today).at(-1)!).unit}
+                unit={g.unit}
                 target={target}
                 eaten={eaten}
                 caption={caption}
