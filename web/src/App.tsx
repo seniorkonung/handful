@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatAmount } from './amounts'
 import { addPortion, db, diversityAt, toggleMark, undoPortion } from './db'
 import { Diversity } from './Diversity'
@@ -50,8 +50,6 @@ export default function App() {
   const diversityNorms = useLiveQuery(() => db.diversityNorms.toArray())
 
   const [settings, setSettings] = useState(false)
-  // Постоянная ссылка: страница настроек подписывается на «назад» браузера один раз
-  const closeSettings = useCallback(() => setSettings(false), [])
   const [addingTag, setAddingTag] = useState(false)
   const [addingProduct, setAddingProduct] = useState(false)
 
@@ -196,7 +194,7 @@ export default function App() {
         </div>
       </div>
 
-      {settings && <SettingsPage norms={norms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={closeSettings} />}
+      {settings && <SettingsPage norms={norms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={() => setSettings(false)} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
       {addingProduct && <ProductSheet day={shownDay} onClose={() => setAddingProduct(false)} />}
       <ErrorToast />

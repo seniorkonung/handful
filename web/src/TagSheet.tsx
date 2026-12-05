@@ -1,19 +1,21 @@
 import { useState } from 'react'
 import { createTag, markDay } from './db'
 import { Sheet } from './Sheet'
+import { useBackClose } from './useBackClose'
 
 // Новая метка сразу ставится на день, из которого её добавили
 export function TagSheet({ day, onClose }: { day: string; onClose: () => void }) {
+  const close = useBackClose(onClose)
   const [name, setName] = useState('')
 
   async function add() {
     const tag = await createTag(name.trim())
     await markDay(day, tag.id)
-    onClose()
+    close()
   }
 
   return (
-    <Sheet onClose={onClose}>
+    <Sheet onClose={close}>
       <form
         className="flex gap-2"
         onSubmit={(e) => {

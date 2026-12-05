@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { createProduct, toggleEaten } from './db'
 import { groups, type GroupId } from './groups'
 import { Sheet } from './Sheet'
+import { useBackClose } from './useBackClose'
 
 // Новый продукт сразу отмечается съеденным в день, из которого его добавили
 export function ProductSheet({ day, onClose }: { day: string; onClose: () => void }) {
+  const close = useBackClose(onClose)
   const [name, setName] = useState('')
   const [group, setGroup] = useState<GroupId | null>(null)
   const valid = name.trim() && group
@@ -12,11 +14,11 @@ export function ProductSheet({ day, onClose }: { day: string; onClose: () => voi
   async function add() {
     const product = await createProduct(name.trim(), group!)
     await toggleEaten(day, product.id)
-    onClose()
+    close()
   }
 
   return (
-    <Sheet onClose={onClose}>
+    <Sheet onClose={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault()

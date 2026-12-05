@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { amountInput, parseAmount } from './amounts'
 import { db, deleteProduct, deleteTag, diversityAt, type DiversityNorm, type Norm, type Product, type Tag } from './db'
 import { dailyAt, groups, type GroupId } from './groups'
+import { useBackClose } from './useBackClose'
 
 type Props = {
   norms: Norm[]
@@ -17,13 +18,7 @@ type Props = {
 export function SettingsPage({ norms, diversityNorms, products, today, tags, onClose }: Props) {
   const current = Object.fromEntries(groups.map((g) => [g.id, dailyAt(norms, g.id, today)]))
   const [dailies, setDailies] = useState(() => Object.fromEntries(groups.map((g) => [g.id, amountInput(current[g.id])])))
-  // Страница — запись в истории браузера: системное «назад» закрывает её, а не приложение
-  useEffect(() => {
-    history.pushState({ page: 'settings' }, '')
-    window.addEventListener('popstate', onClose)
-    return () => window.removeEventListener('popstate', onClose)
-  }, [onClose])
-  const close = () => history.back()
+  const close = useBackClose(onClose)
 
   const currentDiversity = diversityAt(diversityNorms, today)
   const [diversity, setDiversity] = useState(String(currentDiversity))
