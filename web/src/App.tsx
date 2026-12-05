@@ -7,10 +7,13 @@ import { ErrorToast } from './ErrorToast'
 import { GroupCard } from './GroupCard'
 import { dailyAt, groups } from './groups'
 import { ProductSheet } from './ProductSheet'
-import { addDays, dayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
+import { addDays, dayKey, periodLabel, periodOf, startOfDay, startOfWeek, type Unit } from './periods'
 import { SettingsPage } from './SettingsPage'
 import { TagSheet } from './TagSheet'
 import { useSwipe } from './useSwipe'
+import { WeightEntry } from './WeightEntry'
+import { WeightSheet } from './WeightSheet'
+import { WeightTrend } from './WeightTrend'
 
 const unitLabels: Record<Unit, string> = { day: 'День', week: 'Неделя' }
 
@@ -41,20 +44,27 @@ export default function App() {
   // Порции и метки недели показанного периода: в режиме дня из них берётся показанный день
   const weekFrom = dayKey(startOfWeek(start))
   const weekTo = dayKey(addDays(startOfWeek(start), 7))
-  const portions = useLiveQuery(() => db.portions.where('day').between(weekFrom, weekTo, true, false).toArray(), [weekFrom, weekTo])
+  // Последний день недели, не позже сегодня: по нему считаются разнообразие, вес и выполнение норм
+  const weekLast = addDays(startOfWeek(start), 6)
+  const trendEnd = weekLast < startOfDay(now) ? weekLast : startOfDay(now)
+  // Порции — и за три недели до trendEnd: по ним считается выполнение норм
+  const portionsFrom = dayKey(addDays(trendEnd, -21))
+  const portions = useLiveQuery(() => db.portions.where('day').between(portionsFrom, weekTo, true, false).toArray(), [portionsFrom, weekTo])
   const marks = useLiveQuery(() => db.marks.where('day').between(weekFrom, weekTo, true, false).toArray(), [weekFrom, weekTo])
   const norms = useLiveQuery(() => db.normHistory.toArray())
   const tags = useLiveQuery(() => db.tags.orderBy('createdAt').toArray())
   const products = useLiveQuery(() => db.products.toArray())
   const eaten = useLiveQuery(() => db.eaten.toArray())
   const diversityNorms = useLiveQuery(() => db.diversityNorms.toArray())
+  const weights = useLiveQuery(() => db.weights.toArray())
 
   const [settings, setSettings] = useState(false)
   const [addingTag, setAddingTag] = useState(false)
   const [addingProduct, setAddingProduct] = useState(false)
+  const [weighing, setWeighing] = useState(false)
 
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
-  if (!portions || !marks || !norms || !tags || !products || !eaten || !diversityNorms) return <div ref={root} className="min-h-dvh" />
+  if (!portions || !marks || !norms || !tags || !products || !eaten || !diversityNorms || !weights) return <div ref={root} className="min-h-dvh" />
 
   const today = dayKey(now)
   const shownDay = dayKey(start)
@@ -113,6 +123,8 @@ export default function App() {
           </button>
         </div>
 
+        {unit === 'day' && <WeightEntry day={shownDay} today={today} weights={weights} onOpen={() => setWeighing(true)} />}
+
         {noNorms && (
           <button type="button" className="mb-2 rounded-2xl bg-leaf/10 px-4 py-3 text-left text-sm text-leaf" onClick={() => setSettings(true)}>
             Задайте дневные нормы групп — от них считаются остатки
@@ -121,7 +133,7 @@ export default function App() {
 
         <ul className="flex flex-col gap-2">
           {groups.map((g) => {
-            const own = portions.filter((p) => p.group === g.id)
+            const own = portions.filter((p) => p.group === g.id && p.day >= weekFrom)
             let target: number
             let eaten: number
             let caption: string
@@ -152,6 +164,8 @@ export default function App() {
           })}
         </ul>
 
+        {unit === 'week' && <WeightTrend end={trendEnd} today={today} weights={weights} portions={portions} norms={norms} />}
+
         <Diversity
           unit={unit}
           shownDay={shownDay}
@@ -159,7 +173,7 @@ export default function App() {
           now={now}
           products={products}
           eaten={eaten}
-          norm={diversityAt(diversityNorms, weekDays.filter((d) => d <= today).at(-1)!)}
+          norm={diversityAt(diversityNorms, dayKey(trendEnd))}
           onAdd={() => setAddingProduct(true)}
         />
 
@@ -197,6 +211,7 @@ export default function App() {
       {settings && <SettingsPage norms={norms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={() => setSettings(false)} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
       {addingProduct && <ProductSheet day={shownDay} onClose={() => setAddingProduct(false)} />}
+      {weighing && <WeightSheet day={shownDay} weight={weights.find((w) => w.day === shownDay)} onClose={() => setWeighing(false)} />}
       <ErrorToast />
     </>
   )

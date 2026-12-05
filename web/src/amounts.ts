@@ -20,3 +20,8 @@ export function parseAmount(s: string) {
 export function amountInput(x: number) {
   return x ? String(+x.toFixed(2)).replace('.', ',') : ''
 }
+
+// Килограммы с запятой: вес — с одним знаком, скорость набора — с двумя
+export function formatKg(x: number, digits = 1) {
+  return x.toFixed(digits).replace('.', ',')
+}

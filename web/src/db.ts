@@ -57,6 +57,12 @@ export type DiversityNorm = {
   weekly: number
 }
 
+// Вес на утро дня: за день одно значение, повторный ввод исправляет его
+export type Weight = {
+  day: string
+  kg: number
+}
+
 export const db = new Dexie('handful') as Dexie & {
   portions: EntityTable<Portion, 'id'>
   normHistory: EntityTable<Norm, 'id'>
@@ -65,11 +71,12 @@ export const db = new Dexie('handful') as Dexie & {
   products: EntityTable<Product, 'id'>
   eaten: EntityTable<Eaten, 'id'>
   diversityNorms: EntityTable<DiversityNorm, 'id'>
+  weights: EntityTable<Weight, 'day'>
 }
 
 // Без обратной совместимости (ADR 0002): схема объявлена одной версией, при изменении номер растёт,
 // а данные старой схемы не переносятся
-db.version(4).stores({
+db.version(5).stores({
   portions: 'id, day',
   normHistory: 'id',
   tags: 'id, createdAt',
@@ -77,6 +84,7 @@ db.version(4).stores({
   products: 'id, createdAt',
   eaten: 'id, day, productId',
   diversityNorms: 'id',
+  weights: 'day',
 })
 
 export async function addPortion(day: string, group: GroupId, amount: number) {
