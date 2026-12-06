@@ -2,10 +2,9 @@ import type { Norm } from './db'
 
 export type GroupId = 'protein' | 'carbs' | 'fats' | 'veggies' | 'fruits'
 
-// Группы и мерки зашиты в приложение: посуду считают, а не оценивают на глаз.
-// glass — доля тарелки, которую засчитывает стакан молока, кефира или ацидофилина
-export const groups: { id: GroupId; name: string; unit: string; glass?: number }[] = [
-  { id: 'protein', name: 'Белки', unit: 'тарелка', glass: 1 / 6 },
+// Группы и мерки зашиты в приложение: посуду считают, а не оценивают на глаз
+export const groups: { id: GroupId; name: string; unit: string }[] = [
+  { id: 'protein', name: 'Белки', unit: 'тарелка' },
   { id: 'carbs', name: 'Углеводы', unit: 'тарелка' },
   { id: 'fats', name: 'Жиры', unit: 'ст. ложка' },
   { id: 'veggies', name: 'Овощи и зелень', unit: 'тарелка' },

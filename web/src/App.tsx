@@ -155,7 +155,6 @@ export default function App() {
                 target={target}
                 eaten={eaten}
                 caption={caption}
-                glass={g.glass}
                 onEat={actionDay ? (amount) => void addPortion(actionDay, g.id, amount) : null}
                 onUndo={actionDay && own.some((p) => p.day === actionDay) ? () => void undoPortion(actionDay, g.id) : null}
                 onSetNorm={() => setSettings(true)}
