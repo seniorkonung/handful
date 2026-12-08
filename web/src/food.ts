@@ -12,14 +12,14 @@ export const shares: { id: Share; name: string; weight: number; className: strin
 ]
 export const shareClass = (share: Share) => shares.find((s) => s.id === share)!.className
 
-// Размер приёма относительно обычного приёма пользователя и его примерные граммы
+// Размер приёма относительно обычного приёма пользователя, его примерные граммы и эталонные примеры
 export type Size = 'snack' | 'small' | 'usual' | 'large' | 'stuffed'
-export const sizes: { id: Size; name: string; grams: number }[] = [
-  { id: 'snack', name: 'Перекус', grams: 150 },
-  { id: 'small', name: 'Небольшой', grams: 300 },
-  { id: 'usual', name: 'Обычный', grams: 450 },
-  { id: 'large', name: 'Большой', grams: 600 },
-  { id: 'stuffed', name: 'До отвала', grams: 800 },
+export const sizes: { id: Size; name: string; grams: number; examples: string }[] = [
+  { id: 'snack', name: 'Перекус', grams: 150, examples: 'яблоко или банан, стакан кефира, два яйца' },
+  { id: 'small', name: 'Небольшой', grams: 300, examples: 'яблоко и два мандарина, тарелка супа без хлеба, творог с бананом' },
+  { id: 'usual', name: 'Обычный', grams: 450, examples: 'тарелка гречки с куриной грудкой и огурцом, борщ с хлебом и сметаной, омлет из трёх яиц с хлебом и салатом' },
+  { id: 'large', name: 'Большой', grams: 600, examples: 'полная тарелка гарнира с мясом и салатом, суп и небольшое второе' },
+  { id: 'stuffed', name: 'До отвала', grams: 800, examples: 'суп, второе и салат; праздничный ужин, после которого тяжело' },
 ]
 
 // Оценка еды: energy — ккал, protein — граммы белка, produce — граммы овощей и фруктов

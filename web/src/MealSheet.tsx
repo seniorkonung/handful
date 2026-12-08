@@ -20,6 +20,7 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
   const [size, setSize] = useState<Size | null>(meal?.size ?? null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string[]>([])
+  const [sizeHelp, setSizeHelp] = useState(false)
   const valid = Object.keys(items).length > 0 && size
 
   // Частые — по приёмам последних 30 дней до показанного дня
@@ -151,7 +152,28 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
       )}
 
       <div className="sticky -bottom-[max(1rem,env(safe-area-inset-bottom))] -mx-4 mt-3 bg-white px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mb-1.5 text-xs text-stone-500">Размер — относительно обычного приёма</div>
+        <div className="mb-1.5 flex items-center gap-1.5 text-xs text-stone-500">
+          Размер — относительно обычного приёма
+          <button
+            type="button"
+            aria-label="Примеры размеров"
+            aria-expanded={sizeHelp}
+            className={`flex size-5 items-center justify-center rounded-full text-xs ${sizeHelp ? 'bg-stone-900 text-white' : 'bg-stone-200 text-stone-600'}`}
+            onClick={() => setSizeHelp((h) => !h)}
+          >
+            ?
+          </button>
+        </div>
+        {sizeHelp && (
+          <ul className="mb-2 flex flex-col gap-1 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
+            {sizes.map((s) => (
+              <li key={s.id}>
+                <span className="font-medium text-stone-900">{s.name}</span> — {s.examples}
+              </li>
+            ))}
+            <li className="text-stone-500">Горсть орехов или конфета — меньше перекуса: добавьте минимумом к соседнему приёму</li>
+          </ul>
+        )}
         <div className="mb-3 flex flex-wrap gap-1.5">
           {sizes.map((s) => (
             <button key={s.id} type="button" className={`${chip} ${size === s.id ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`} onClick={() => setSize(s.id)}>
