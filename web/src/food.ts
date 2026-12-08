@@ -35,8 +35,11 @@ export const sizes: { id: Size; name: string; grams: number }[] = [
   { id: 'stuffed', name: 'До отвала', grams: 800 },
 ]
 
-// Оценка еды: energy — ккал, protein — граммы белка
-export type Food = { energy: number; protein: number }
+// Оценка еды: energy — ккал, protein — граммы белка, produce — граммы овощей и фруктов
+export type Food = { energy: number; protein: number; produce: number }
+export type Norms = { energy: number | null; protein: number | null; produce: number | null }
+const empty: Food = { energy: 0, protein: 0, produce: 0 }
+const produceTypes: FoodType[] = ['veggies', 'fruits']
 
 function mealFood(meal: Meal, types: Map<string, FoodType | undefined>): Food {
   const grams = sizes.find((s) => s.id === meal.size)!.grams
@@ -45,13 +48,14 @@ function mealFood(meal: Meal, types: Map<string, FoodType | undefined>): Food {
     return type ? [{ type, weight: shares.find((s) => s.id === i.share)!.weight }] : []
   })
   const total = items.reduce((s, i) => s + i.weight, 0)
-  return items.reduce(
-    (f, i) => ({
-      energy: f.energy + (grams * (i.weight / total) * i.type.kcal) / 100,
-      protein: f.protein + (grams * (i.weight / total) * i.type.protein) / 100,
-    }),
-    { energy: 0, protein: 0 },
-  )
+  return items.reduce((f, i) => {
+    const g = grams * (i.weight / total)
+    return {
+      energy: f.energy + (g * i.type.kcal) / 100,
+      protein: f.protein + (g * i.type.protein) / 100,
+      produce: f.produce + (produceTypes.includes(i.type.id) ? g : 0),
+    }
+  }, empty)
 }
 
 // Оценка еды по дням, где были приёмы
@@ -60,8 +64,8 @@ export function foodByDay(meals: Meal[], products: Product[]) {
   const byDay = new Map<string, Food>()
   for (const m of meals) {
     const f = mealFood(m, types)
-    const d = byDay.get(m.day) ?? { energy: 0, protein: 0 }
-    byDay.set(m.day, { energy: d.energy + f.energy, protein: d.protein + f.protein })
+    const d = byDay.get(m.day) ?? empty
+    byDay.set(m.day, { energy: d.energy + f.energy, protein: d.protein + f.protein, produce: d.produce + f.produce })
   }
   return byDay
 }
@@ -85,23 +89,25 @@ export function factorAt(norms: FoodNorm[], day: string) {
   return norms.filter((n) => n.from <= day).sort((a, b) => a.from.localeCompare(b.from)).at(-1)?.factor ?? 1
 }
 
-// Нормы дня: еда — средняя первых двух недель с шагами, белок — 2 г на кг последнего веса; null — нормы нет
-export function normsAt(baseline: Baseline, foodNorms: FoodNorm[], weights: Weight[], day: string): { energy: number | null; protein: number | null } {
+// Нормы дня: еда — средняя первых двух недель с шагами, белок — 2 г на кг последнего веса,
+// овощи и фрукты — 400 г по ВОЗ; null — нормы нет
+export function normsAt(baseline: Baseline, foodNorms: FoodNorm[], weights: Weight[], day: string): Norms {
   const weight = weights.filter((w) => w.day <= day).at(-1)
   return {
     energy: baseline?.energy != null && day >= baseline.from ? baseline.energy * factorAt(foodNorms, day) : null,
     protein: weight ? weight.kg * 2 : null,
+    produce: 400,
   }
 }
 
 // Доля выполнения норм за дни: съеденное в днях с нормой к сумме норм; null — норм в эти дни не было
-export function fulfilment(days: string[], byDay: Map<string, Food>, normsOn: (day: string) => { energy: number | null; protein: number | null }) {
-  const share = (key: 'energy' | 'protein') => {
+export function fulfilment(days: string[], byDay: Map<string, Food>, normsOn: (day: string) => Norms) {
+  const share = (key: keyof Food) => {
     const withNorm = days.filter((d) => normsOn(d)[key] !== null)
     const norm = withNorm.reduce((s, d) => s + normsOn(d)[key]!, 0)
     return norm ? withNorm.reduce((s, d) => s + (byDay.get(d)?.[key] ?? 0), 0) / norm : null
   }
-  return { energy: share('energy'), protein: share('protein') }
+  return { energy: share('energy'), protein: share('protein'), produce: share('produce') }
 }
 
 // Сколько дней прошло с первого приёма: для подписи «подбираем норму»

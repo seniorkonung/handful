@@ -1,6 +1,6 @@
 import { formatKg } from './amounts'
 import { setFoodFactor, type FoodNorm, type Weight } from './db'
-import { factorAt, fulfilment, type Food } from './food'
+import { factorAt, fulfilment, type Food, type Norms } from './food'
 import { addDays, dayKey, dayNumber, startOfWeek } from './periods'
 
 const WINDOW_DAYS = 21
@@ -86,11 +86,11 @@ type Props = {
   today: string
   weights: Weight[]
   byDay: Map<string, Food>
-  normsOn: (day: string) => { energy: number | null; protein: number | null }
+  normsOn: (day: string) => Norms
   foodNorms: FoodNorm[]
 }
 
-// Вывод за три недели до end: растёт ли вес с целевой скоростью и выполняются ли нормы еды и белка
+// Вывод за три недели до end: растёт ли вес с целевой скоростью и выполняются ли нормы
 export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: Props) {
   const endKey = dayKey(end)
   const from = dayKey(addDays(end, 1 - WINDOW_DAYS))
@@ -126,6 +126,7 @@ export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: 
   const rows = [
     { name: 'Еда', share: f.energy },
     { name: 'Белок', share: f.protein },
+    { name: 'Овощи и фрукты', share: f.produce },
   ]
 
   return (
@@ -159,11 +160,12 @@ export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: 
           </button>
         )}
         {f.protein !== null && f.protein < 0.9 && <p className="mt-2 text-sm">Белка мало: делайте мясо, рыбу, яйца или творог основной долей приёма</p>}
+        {f.produce !== null && f.produce < 0.9 && <p className="mt-2 text-sm">Овощей и фруктов мало: добавляйте их к приёмам или ешьте фрукты на перекус</p>}
         <h3 className="mt-3 mb-1.5 text-xs text-stone-500">Нормы за 3 недели</h3>
         <ul className="flex flex-col gap-1.5">
           {rows.map((a) => (
             <li key={a.name} className="flex items-center gap-2 text-sm">
-              <span className="w-16 shrink-0">{a.name}</span>
+              <span className="w-32 shrink-0">{a.name}</span>
               <span className="w-10 shrink-0 text-right text-stone-500 tabular-nums">{a.share === null ? '—' : `${Math.round(a.share * 100)}%`}</span>
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-100">
                 <div className={`h-full rounded-full ${a.share !== null && a.share >= 0.9 ? 'bg-leaf' : 'bg-stone-400'}`} style={{ width: `${Math.min(100, (a.share ?? 0) * 100)}%` }} />

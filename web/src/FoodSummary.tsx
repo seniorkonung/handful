@@ -1,5 +1,5 @@
 import type { Meal, Product } from './db'
-import { BASELINE_DAYS, baselineDay, fulfilment, shareClass, sizes, type Baseline, type Food } from './food'
+import { BASELINE_DAYS, baselineDay, fulfilment, shareClass, sizes, type Baseline, type Food, type Norms } from './food'
 
 type Props = {
   // Дни показанного периода: день или неделя
@@ -7,11 +7,11 @@ type Props = {
   period: 'дня' | 'недели'
   today: string
   byDay: Map<string, Food>
-  normsOn: (day: string) => { energy: number | null; protein: number | null }
+  normsOn: (day: string) => Norms
   baseline: Baseline
 }
 
-// Еда и белок периода — процентом от нормы; граммов и калорий не видно: оценка грубая
+// Еда, белок, овощи и фрукты периода — процентом от нормы; граммов и калорий не видно: оценка грубая
 export function FoodSummary({ days, period, today, byDay, normsOn, baseline }: Props) {
   const f = fulfilment(days, byDay, normsOn)
   const energyNote = !baseline
@@ -22,6 +22,7 @@ export function FoodSummary({ days, period, today, byDay, normsOn, baseline }: P
   const rows = [
     { name: 'Еда', share: f.energy, note: energyNote },
     { name: 'Белок', share: f.protein, note: 'Норма — от веса: взвесьтесь' },
+    { name: 'Овощи и фрукты', share: f.produce, note: '' },
   ]
 
   return (
