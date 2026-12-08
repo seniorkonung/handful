@@ -18,6 +18,7 @@ function weeklyRate(points: Weight[]) {
 }
 
 const CHART_WEEKS = 12
+const number = new Intl.NumberFormat('ru-RU')
 const monthFormat = new Intl.DateTimeFormat('ru-RU', { month: 'short' })
 const dayFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' })
 const signed = (x: number, digits?: number) => `${x < 0 ? '−' : '+'}${formatKg(Math.abs(x), digits)}`
@@ -106,9 +107,10 @@ export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: 
 
   const goal = goals.find((g) => g.id === planAt(foodNorms, weights, endKey).goal)!
   const [lo, hi] = latest ? goal.rate.map((r) => latest.kg * r) : [0, 0]
-  // Шаг нормы предлагается только на текущей неделе: он действует с сегодняшнего дня
+  // Новая норма предлагается только на текущей неделе: она действует с сегодняшнего дня.
+  // Шаг считается от съеденного, а не только от нормы: иначе при еде сверх нормы «повышение» оказалось бы шагом назад
   const plan = planAt(foodNorms, weights, today)
-  let step: number | null = null
+  let target: number | null = null
   let verdict: string
   if (rate === null) verdict = 'Мало взвешиваний для вывода: нужно хотя бы 4 за 10 дней'
   else if (f.energy === null) verdict = 'Нет нормы еды: взвесьтесь или задайте её в настройках'
@@ -116,17 +118,21 @@ export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: 
   else if (rate < lo) {
     if (f.energy < 0.9) verdict = 'Вес ниже цели, но норма еды не доедается: сначала доедать её'
     else {
-      verdict = 'Вес идёт ниже цели: подними норму еды на 10%'
-      step = 0.1
+      verdict = 'Вес идёт ниже цели: подними норму еды на 10% от того, что ешь'
+      target = Math.max(1, f.energy) * 1.1
     }
   } else if (rate > hi) {
     if (f.energy > 1.1) verdict = 'Вес выше цели, но норма еды превышается: сначала держаться её'
     else {
-      verdict = 'Вес идёт выше цели: снизь норму еды на 10%'
-      step = -0.1
+      verdict = 'Вес идёт выше цели: снизь норму еды на 10% от того, что ешь'
+      target = Math.min(1, f.energy) * 0.9
     }
+  } else if (Math.abs(f.energy - 1) > 0.1) {
+    verdict = `Вес идёт по цели, а ты ешь ${f.energy > 1 ? 'больше' : 'меньше'} нормы: сделай нормой то, что ешь`
+    target = f.energy
   } else verdict = 'Вес идёт по цели: норму еды не трогать'
-  if (endKey !== today || plan.kcal === null) step = null
+  // target — доля текущей нормы; за три недели без смены нормы она и была нормой этих дней
+  const newKcal = endKey === today && plan.kcal !== null && target !== null ? roundKcal(plan.kcal * target) : null
 
   const rows = [
     { name: 'Еда', share: f.energy },
@@ -159,9 +165,9 @@ export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: 
           </>
         )}
         <p className="mt-1 text-sm">{verdict}</p>
-        {step !== null && (
-          <button type="button" className="mt-2 rounded-xl bg-stone-900 px-3 py-1.5 text-sm text-white" onClick={() => void setFoodNorm(today, plan.goal, roundKcal(plan.kcal! * (1 + step!)))}>
-            {step > 0 ? 'Поднять' : 'Снизить'} норму еды на 10%
+        {newKcal !== null && (
+          <button type="button" className="mt-2 rounded-xl bg-stone-900 px-3 py-1.5 text-sm text-white" onClick={() => void setFoodNorm(today, plan.goal, newKcal)}>
+            Сделать нормой {number.format(newKcal)} ккал
           </button>
         )}
         {f.protein !== null && f.protein < 0.9 && <p className="mt-2 text-sm">Белка мало: делайте мясо, рыбу, яйца или творог основной долей приёма</p>}
