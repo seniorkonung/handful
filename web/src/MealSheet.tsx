@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { catalog, productById, type CatalogProduct } from './catalog'
 import { db, type Meal } from './db'
 import { shareClass, shares, sizes, type Share, type Size } from './food'
@@ -43,6 +43,13 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
   const [sizeHelp, setSizeHelp] = useState(false)
   const [shareHelp, setShareHelp] = useState(false)
   const keyboard = useKeyboardOpen()
+  const search = useRef<HTMLInputElement>(null)
+  // Закрытие без сохранения спрашивает подтверждение, если приём изменён: ✕ легко нажать вместо сохранения
+  const [initial] = useState(() => JSON.stringify([meal?.items ?? [], meal?.size ?? null]))
+  const dirty = JSON.stringify([Object.entries(items).map(([productId, share]) => ({ productId, share })), size]) !== initial
+  const cancel = () => {
+    if (!dirty || window.confirm('Закрыть без сохранения?')) close()
+  }
   const valid = Object.keys(items).length > 0 && size
 
   // Частые — по приёмам последних 30 дней до показанного дня
@@ -98,13 +105,17 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
     <div className="fixed inset-0 z-10 mx-auto flex max-w-xl flex-col bg-white">
       <div className="shrink-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
         <div className="flex items-center gap-2">
-          <button type="button" aria-label="Закрыть" className="-ml-2 flex size-9 shrink-0 items-center justify-center text-stone-500" onClick={close}>
+          <button type="button" aria-label="Закрыть" className="-ml-2 flex size-9 shrink-0 items-center justify-center text-stone-500" onClick={cancel}>
             ✕
           </button>
           <div className="relative min-w-0 flex-1">
             <input
+              ref={search}
               type="search"
+              enterKeyHint="done"
               value={query}
+              // «Готово» на клавиатуре закрывает её: внизу появляются размер и сохранение
+              onKeyDown={(e) => e.key === 'Enter' && search.current?.blur()}
               placeholder="Найти продукт"
               onChange={(e) => setQuery(e.target.value)}
               className="w-full rounded-xl bg-stone-100 px-3 py-2 pr-9 outline-none [&::-webkit-search-cancel-button]:hidden"
@@ -115,9 +126,15 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
               </button>
             )}
           </div>
-          <button type="button" aria-label="Как отмечать доли" aria-expanded={shareHelp} className={help(shareHelp)} onMouseDown={keepFocus} onClick={() => setShareHelp((h) => !h)}>
-            ?
-          </button>
+          {keyboard ? (
+            <button type="button" className="shrink-0 px-1 text-sm font-medium text-leaf" onClick={() => search.current?.blur()}>
+              Готово
+            </button>
+          ) : (
+            <button type="button" aria-label="Как отмечать доли" aria-expanded={shareHelp} className={help(shareHelp)} onMouseDown={keepFocus} onClick={() => setShareHelp((h) => !h)}>
+              ?
+            </button>
+          )}
         </div>
         {shareHelp && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
