@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { amountInput, parseAmount } from './amounts'
-import { db, deleteProduct, deleteTag, diversityAt, type DiversityNorm, type Norm, type Product, type Tag } from './db'
-import { dailyAt, groups, type GroupId } from './groups'
+import { db, deleteProduct, deleteTag, diversityAt, type DiversityNorm, type FoodNorm, type Product, type Tag } from './db'
+import { factorAt, type FoodType } from './food'
+import { TypeSelect } from './TypeSelect'
 import { useBackClose } from './useBackClose'
 
 type Props = {
-  norms: Norm[]
+  foodNorms: FoodNorm[]
   diversityNorms: DiversityNorm[]
   products: Product[]
   today: string
@@ -15,39 +15,41 @@ type Props = {
 
 // Отдельная страница поверх главного экрана: нормы, продукты и метки; сохраняется всё разом.
 // Изменённая норма действует с сегодняшнего дня, прошлые дни остаются при прежней
-export function SettingsPage({ norms, diversityNorms, products, today, tags, onClose }: Props) {
-  const current = Object.fromEntries(groups.map((g) => [g.id, dailyAt(norms, g.id, today)]))
-  const [dailies, setDailies] = useState(() => Object.fromEntries(groups.map((g) => [g.id, amountInput(current[g.id])])))
+export function SettingsPage({ foodNorms, diversityNorms, products, today, tags, onClose }: Props) {
+  const currentFactor = factorAt(foodNorms, today)
+  const [factor, setFactor] = useState(currentFactor)
   const close = useBackClose(onClose)
 
   const currentDiversity = diversityAt(diversityNorms, today)
   const [diversity, setDiversity] = useState(String(currentDiversity))
   // Названия меток и продуктов по id: id у них не пересекаются
   const [names, setNames] = useState(() => Object.fromEntries([...tags, ...products].map((x) => [x.id, x.name])))
+  // Типы продуктов по id; '' — у продукта из старого списка тип ещё не выбран
+  const [types, setTypes] = useState<Record<string, FoodType | ''>>(() => Object.fromEntries(products.map((p) => [p.id, p.type ?? ''])))
   const [deleted, setDeleted] = useState<string[]>([])
   // Продукты и метки, добавленные здесь: попадают в базу при сохранении, на день не ставятся
   const [added, setAdded] = useState<(Tag | Product)[]>([])
   const [newProduct, setNewProduct] = useState('')
-  const [newGroup, setNewGroup] = useState<GroupId>('protein')
+  const [newType, setNewType] = useState<FoodType | ''>('')
   const [newTag, setNewTag] = useState('')
 
-  const parsed = groups.map((g) => ({ group: g.id, daily: parseAmount(dailies[g.id]) }))
   const weekly = /^\d+$/.test(diversity.trim()) ? Number(diversity.trim()) : null
   const keptTags = tags.filter((t) => !deleted.includes(t.id))
   const keptProducts = products.filter((p) => !deleted.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'ru'))
-  const addedProducts = added.filter((x): x is Product => 'group' in x)
-  const addedTags = added.filter((x) => !('group' in x))
-  const valid = parsed.every((n) => n.daily !== null) && weekly !== null && [...keptTags, ...keptProducts, ...added].every((x) => names[x.id].trim())
+  const addedProducts = added.filter((x): x is Product => 'type' in x)
+  const addedTags = added.filter((x) => !('type' in x))
+  const valid =
+    weekly !== null && [...keptTags, ...keptProducts, ...added].every((x) => names[x.id].trim()) && [...keptProducts, ...addedProducts].every((p) => types[p.id])
 
   async function save() {
-    const changed = parsed.filter((n) => n.daily !== current[n.group])
-    await db.transaction('rw', [db.normHistory, db.diversityNorms, db.tags, db.marks, db.products, db.eaten], async () => {
-      await db.normHistory.bulkPut(changed.map((n) => ({ ...n, id: `${n.group}:${today}`, from: today, daily: n.daily ?? 0 })))
+    await db.transaction('rw', [db.foodNorms, db.diversityNorms, db.tags, db.marks, db.products, db.meals], async () => {
+      if (factor !== currentFactor) await db.foodNorms.put({ id: today, from: today, factor })
       if (weekly !== currentDiversity) await db.diversityNorms.put({ id: today, from: today, weekly: weekly! })
       for (const t of keptTags) if (names[t.id].trim() !== t.name) await db.tags.update(t.id, { name: names[t.id].trim() })
-      for (const p of keptProducts) if (names[p.id].trim() !== p.name) await db.products.update(p.id, { name: names[p.id].trim() })
+      for (const p of keptProducts)
+        if (names[p.id].trim() !== p.name || types[p.id] !== p.type) await db.products.update(p.id, { name: names[p.id].trim(), type: types[p.id] as FoodType })
       for (const id of deleted) await (tags.some((t) => t.id === id) ? deleteTag(id) : deleteProduct(id))
-      await db.products.bulkAdd(addedProducts.map((p) => ({ ...p, name: names[p.id].trim() })))
+      await db.products.bulkAdd(addedProducts.map((p) => ({ ...p, name: names[p.id].trim(), type: types[p.id] as FoodType })))
       await db.tags.bulkAdd(addedTags.map((t) => ({ ...t, name: names[t.id].trim() })))
     })
     close()
@@ -65,10 +67,11 @@ export function SettingsPage({ norms, diversityNorms, products, today, tags, onC
   function add(item: Tag | Product) {
     setAdded((a) => [...a, item])
     setNames((n) => ({ ...n, [item.id]: item.name }))
+    if ('type' in item) setTypes((t) => ({ ...t, [item.id]: item.type! }))
   }
 
   // Списки продуктов и меток длинные: свёрнуты в панели, а раскрытые прокручиваются внутри
-  function nameList(title: string, form: ReactNode, items: (Tag | Product)[], label: string, note: (x: Tag | Product) => string) {
+  function nameList(title: string, form: ReactNode, items: (Tag | Product)[], label: string, note: (x: Tag | Product) => string, extra?: (x: Tag | Product) => ReactNode) {
     return (
       <details className="group mb-3 rounded-xl bg-white shadow-sm">
         <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-sm">
@@ -84,6 +87,7 @@ export function SettingsPage({ norms, diversityNorms, products, today, tags, onC
           {items.map((x) => (
             <li key={x.id} className="flex gap-2">
               <input aria-label={label} value={names[x.id]} onChange={(e) => setNames((n) => ({ ...n, [x.id]: e.target.value }))} className={panelInputClass} />
+              {extra?.(x)}
               <button type="button" aria-label={`Удалить: ${x.name}`} className="px-3 text-stone-400" onClick={() => remove(x, note(x))}>
                 ✕
               </button>
@@ -108,24 +112,16 @@ export function SettingsPage({ norms, diversityNorms, products, today, tags, onC
         </div>
 
         <div>
-          <h3 className="mb-2 text-xs text-stone-500">Норма на день — с сегодняшнего дня</h3>
-          <ul className="mb-5 flex flex-col gap-2">
-            {groups.map((g) => (
-              <li key={g.id} className="flex items-center gap-2">
-                <div className="min-w-0 flex-1 text-sm">
-                  <span className="font-medium">{g.name}</span> <span className="text-stone-500">· {g.unit}</span>
-                </div>
-                <input
-                  aria-label={`Норма на день: ${g.name}`}
-                  inputMode="decimal"
-                  value={dailies[g.id]}
-                  placeholder="0"
-                  onChange={(e) => setDailies((d) => ({ ...d, [g.id]: e.target.value }))}
-                  className={`${inputClass} w-20 text-right tabular-nums ${parseAmount(dailies[g.id]) === null ? 'ring-2 ring-red-400' : ''}`}
-                />
-              </li>
-            ))}
-          </ul>
+          <h3 className="mb-2 text-xs text-stone-500">Норма еды — от средней еды первых двух недель, с сегодняшнего дня</h3>
+          <div className="mb-5 flex items-center gap-2">
+            <button type="button" aria-label="Снизить норму еды" className={`${inputClass} w-12`} onClick={() => setFactor((f) => Math.round((f - 0.1) * 100) / 100)} disabled={factor <= 0.5}>
+              −
+            </button>
+            <span className="w-16 text-center font-medium tabular-nums">{Math.round(factor * 100)}%</span>
+            <button type="button" aria-label="Поднять норму еды" className={`${inputClass} w-12`} onClick={() => setFactor((f) => Math.round((f + 0.1) * 100) / 100)}>
+              +
+            </button>
+          </div>
 
           <h3 className="mb-2 text-xs text-stone-500">Разнообразие — разных продуктов за неделю, с сегодняшнего дня</h3>
           <input
@@ -142,26 +138,22 @@ export function SettingsPage({ norms, diversityNorms, products, today, tags, onC
               className="flex gap-2 px-3 pb-3"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!newProduct.trim()) return
-                add({ id: crypto.randomUUID(), name: newProduct.trim(), group: newGroup, createdAt: Date.now() })
+                if (!newProduct.trim() || !newType) return
+                add({ id: crypto.randomUUID(), name: newProduct.trim(), type: newType as FoodType, createdAt: Date.now() })
                 setNewProduct('')
+                setNewType('')
               }}
             >
               <input value={newProduct} placeholder="Новый продукт" onChange={(e) => setNewProduct(e.target.value)} className={panelInputClass} />
-              <select aria-label="Группа нового продукта" value={newGroup} onChange={(e) => setNewGroup(e.target.value as GroupId)} className="w-28 rounded-xl bg-stone-100 px-2 text-sm outline-none">
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-              <button type="submit" aria-label="Добавить продукт" disabled={!newProduct.trim()} className="w-10 rounded-xl bg-stone-900 text-white disabled:opacity-30">
+              <TypeSelect label="Тип нового продукта" value={newType} onChange={setNewType} />
+              <button type="submit" aria-label="Добавить продукт" disabled={!newProduct.trim() || !newType} className="w-10 rounded-xl bg-stone-900 text-white disabled:opacity-30">
                 +
               </button>
             </form>,
             [...addedProducts, ...keptProducts],
             'Название продукта',
-            (x) => `Удалить продукт «${x.name}»? Его отметки пропадут со всех дней.`,
+            (x) => `Удалить продукт «${x.name}»? Он пропадёт из всех приёмов пищи.`,
+            (x) => <TypeSelect required label={`Тип: ${x.name}`} value={types[x.id]} onChange={(t) => setTypes((all) => ({ ...all, [x.id]: t }))} />,
           )}
           {nameList(
             'Метки',

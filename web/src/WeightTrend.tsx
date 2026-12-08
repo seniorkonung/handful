@@ -1,11 +1,9 @@
 import { formatKg } from './amounts'
-import type { Norm, Portion, Weight } from './db'
-import { dailyAt, groups, type GroupId } from './groups'
+import { setFoodFactor, type FoodNorm, type Weight } from './db'
+import { factorAt, fulfilment, type Food } from './food'
 import { addDays, dayKey, dayNumber, startOfWeek } from './periods'
 
 const WINDOW_DAYS = 21
-// Группы, от которых зависит набор: в овощах и фруктах мало калорий
-const gainGroups: GroupId[] = ['protein', 'carbs', 'fats']
 
 // Скорость набора, кг в неделю, — наклон прямой по взвешиваниям; null — меньше 4 взвешиваний или они охватывают меньше 10 дней
 function weeklyRate(points: Weight[]) {
@@ -87,13 +85,13 @@ type Props = {
   end: Date
   today: string
   weights: Weight[]
-  // Порции хотя бы за три недели до end
-  portions: Portion[]
-  norms: Norm[]
+  byDay: Map<string, Food>
+  normsOn: (day: string) => { energy: number | null; protein: number | null }
+  foodNorms: FoodNorm[]
 }
 
-// Вывод за три недели до end: растёт ли вес с целевой скоростью и выполняются ли нормы
-export function WeightTrend({ end, today, weights, portions, norms }: Props) {
+// Вывод за три недели до end: растёт ли вес с целевой скоростью и выполняются ли нормы еды и белка
+export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: Props) {
   const endKey = dayKey(end)
   const from = dayKey(addDays(end, 1 - WINDOW_DAYS))
   const latest = weights.filter((w) => w.day <= endKey).at(-1)
@@ -102,26 +100,33 @@ export function WeightTrend({ end, today, weights, portions, norms }: Props) {
   // Сегодня ещё не доеден: выполнение норм считается по прошлым дням
   const lastFull = endKey === today ? addDays(end, -1) : end
   const days = Array.from({ length: WINDOW_DAYS }, (_, i) => dayKey(addDays(lastFull, i + 1 - WINDOW_DAYS)))
-  const inWindow = portions.filter((p) => p.day >= days[0] && p.day <= days.at(-1)!)
-  const adherence = groups.map((g) => {
-    const norm = days.reduce((s, d) => s + dailyAt(norms, g.id, d), 0)
-    const eaten = inWindow.filter((p) => p.group === g.id).reduce((s, p) => s + p.amount, 0)
-    // null — нормы группы не было
-    return { ...g, share: norm ? eaten / norm : null }
-  })
+  const f = fulfilment(days, byDay, normsOn)
+  // Норма еды менялась внутри трёх недель: вес ещё не показал, хватает ли новой
+  const changed = foodNorms.some((n) => n.from > days[0] && n.from <= endKey)
 
   const [lo, hi] = latest ? [latest.kg * 0.0025, latest.kg * 0.005] : [0, 0]
-  const short = adherence.filter((a) => gainGroups.includes(a.id) && a.share !== null && a.share < 0.9)
-  const verdict =
-    rate === null
-      ? 'Мало взвешиваний для вывода: нужно хотя бы 4 за 10 дней'
-      : rate > hi
-        ? 'Вес растёт быстрее цели: нормы можно немного снизить'
-        : rate >= lo
-          ? 'Вес растёт в цели: нормы не трогать'
-          : short.length > 0
-            ? `Нормы не доедаются: поднимать рано, сначала доедать ${short.map((a) => a.name.toLowerCase()).join(', ')}`
-            : 'Нормы выполняются, а вес растёт медленно: пора поднять нормы, например на ½ тарелки углеводов или ложку жиров в день'
+  // Шаг нормы предлагается только на текущей неделе: он действует с сегодняшнего дня
+  const factor = factorAt(foodNorms, today)
+  let step: number | null = null
+  let verdict: string
+  if (rate === null) verdict = 'Мало взвешиваний для вывода: нужно хотя бы 4 за 10 дней'
+  else if (f.energy === null) verdict = 'Норма еды ещё подбирается по первым двум неделям учёта'
+  else if (changed) verdict = 'Норма еды недавно менялась: вывод — когда с ней пройдут три недели'
+  else if (rate > hi) {
+    verdict = 'Вес растёт быстрее цели: норму еды можно снизить на 10%'
+    step = -0.1
+  } else if (rate >= lo) verdict = 'Вес растёт в цели: норму еды не трогать'
+  else if (f.energy < 0.9) verdict = 'Норма еды не доедается: поднимать рано, сначала доедать текущую'
+  else {
+    verdict = 'Норма еды выполняется, а вес растёт медленно: подними её на 10%'
+    step = 0.1
+  }
+  if (endKey !== today) step = null
+
+  const rows = [
+    { name: 'Еда', share: f.energy },
+    { name: 'Белок', share: f.protein },
+  ]
 
   return (
     <section className="mt-6">
@@ -148,11 +153,17 @@ export function WeightTrend({ end, today, weights, portions, norms }: Props) {
           </>
         )}
         <p className="mt-1 text-sm">{verdict}</p>
+        {step !== null && (
+          <button type="button" className="mt-2 rounded-xl bg-stone-900 px-3 py-1.5 text-sm text-white" onClick={() => void setFoodFactor(today, Math.round((factor + step) * 100) / 100)}>
+            {step > 0 ? 'Поднять' : 'Снизить'} норму еды на 10%
+          </button>
+        )}
+        {f.protein !== null && f.protein < 0.9 && <p className="mt-2 text-sm">Белка мало: делайте мясо, рыбу, яйца или творог основной долей приёма</p>}
         <h3 className="mt-3 mb-1.5 text-xs text-stone-500">Нормы за 3 недели</h3>
         <ul className="flex flex-col gap-1.5">
-          {adherence.map((a) => (
-            <li key={a.id} className="flex items-center gap-2 text-sm">
-              <span className="w-32 shrink-0 truncate">{a.name}</span>
+          {rows.map((a) => (
+            <li key={a.name} className="flex items-center gap-2 text-sm">
+              <span className="w-16 shrink-0">{a.name}</span>
               <span className="w-10 shrink-0 text-right text-stone-500 tabular-nums">{a.share === null ? '—' : `${Math.round(a.share * 100)}%`}</span>
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-100">
                 <div className={`h-full rounded-full ${a.share !== null && a.share >= 0.9 ? 'bg-leaf' : 'bg-stone-400'}`} style={{ width: `${Math.min(100, (a.share ?? 0) * 100)}%` }} />

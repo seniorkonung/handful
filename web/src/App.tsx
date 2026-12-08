@@ -1,12 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
-import { formatAmount } from './amounts'
-import { addPortion, db, diversityAt, toggleMark, undoPortion } from './db'
+import { db, diversityAt, toggleMark, type Meal } from './db'
 import { Diversity } from './Diversity'
 import { ErrorToast } from './ErrorToast'
-import { GroupCard } from './GroupCard'
-import { dailyAt, groups } from './groups'
-import { ProductSheet } from './ProductSheet'
+import { foodBaseline, foodByDay, normsAt } from './food'
+import { FoodSummary, MealList } from './FoodSummary'
+import { MealSheet } from './MealSheet'
 import { addDays, dayKey, periodLabel, periodOf, startOfDay, startOfWeek, type Unit } from './periods'
 import { SettingsPage } from './SettingsPage'
 import { TagSheet } from './TagSheet'
@@ -27,9 +26,7 @@ function useNow() {
   return now
 }
 
-const sum = (amounts: { amount: number }[]) => amounts.reduce((s, p) => s + p.amount, 0)
-
-// Остатки дневных или недельных норм по группам, разнообразие за неделю и метки дня
+// Еда и белок дня или недели, приёмы пищи дня, вес, разнообразие за неделю и метки
 export default function App() {
   const now = useNow()
   const [unit, setUnit] = useState<Unit>('day')
@@ -41,37 +38,37 @@ export default function App() {
   const root = useRef<HTMLDivElement>(null)
   useSwipe(root, shift)
 
-  // Порции и метки недели показанного периода: в режиме дня из них берётся показанный день
+  // Метки недели показанного периода: в режиме дня из них берётся показанный день
   const weekFrom = dayKey(startOfWeek(start))
   const weekTo = dayKey(addDays(startOfWeek(start), 7))
   // Последний день недели, не позже сегодня: по нему считаются разнообразие, вес и выполнение норм
   const weekLast = addDays(startOfWeek(start), 6)
   const trendEnd = weekLast < startOfDay(now) ? weekLast : startOfDay(now)
-  // Порции — и за три недели до trendEnd: по ним считается выполнение норм
-  const portionsFrom = dayKey(addDays(trendEnd, -21))
-  const portions = useLiveQuery(() => db.portions.where('day').between(portionsFrom, weekTo, true, false).toArray(), [portionsFrom, weekTo])
+  // Приёмы — все: по ним считаются норма еды первых двух недель, разнообразие и давно не съеденное
+  const meals = useLiveQuery(() => db.meals.toCollection().sortBy('createdAt'))
   const marks = useLiveQuery(() => db.marks.where('day').between(weekFrom, weekTo, true, false).toArray(), [weekFrom, weekTo])
-  const norms = useLiveQuery(() => db.normHistory.toArray())
+  const foodNorms = useLiveQuery(() => db.foodNorms.toArray())
   const tags = useLiveQuery(() => db.tags.orderBy('createdAt').toArray())
   const products = useLiveQuery(() => db.products.toArray())
-  const eaten = useLiveQuery(() => db.eaten.toArray())
   const diversityNorms = useLiveQuery(() => db.diversityNorms.toArray())
   const weights = useLiveQuery(() => db.weights.toArray())
 
   const [settings, setSettings] = useState(false)
   const [addingTag, setAddingTag] = useState(false)
-  const [addingProduct, setAddingProduct] = useState(false)
+  // Открытый приём пищи: meal — изменяемый, без него — новый
+  const [mealSheet, setMealSheet] = useState<{ meal: Meal | undefined } | null>(null)
   const [weighing, setWeighing] = useState(false)
 
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
-  if (!portions || !marks || !norms || !tags || !products || !eaten || !diversityNorms || !weights) return <div ref={root} className="min-h-dvh" />
+  if (!meals || !marks || !foodNorms || !tags || !products || !diversityNorms || !weights) return <div ref={root} className="min-h-dvh" />
 
   const today = dayKey(now)
   const shownDay = dayKey(start)
-  // День, куда идут отмеченные порции: показанный день, в неделе — сегодня; в прошлой неделе отмечать нельзя
-  const actionDay = unit === 'day' ? shownDay : offset === 0 ? today : null
   const weekDays = Array.from({ length: 7 }, (_, i) => dayKey(addDays(startOfWeek(start), i)))
-  const noNorms = groups.every((g) => dailyAt(norms, g.id, today) === 0)
+  const byDay = foodByDay(meals, products)
+  const baseline = foodBaseline(byDay, today)
+  const normsOn = (day: string) => normsAt(baseline, foodNorms, weights, day)
+  const untyped = products.some((p) => !p.type)
 
   const tabClass = (active: boolean) => `shrink-0 rounded-full px-3 py-1.5 text-sm ${active ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`
   const arrowClass = 'flex size-9 items-center justify-center rounded-full disabled:opacity-30'
@@ -125,45 +122,16 @@ export default function App() {
 
         {unit === 'day' && <WeightEntry day={shownDay} today={today} weights={weights} onOpen={() => setWeighing(true)} />}
 
-        {noNorms && (
-          <button type="button" className="mb-2 rounded-2xl bg-leaf/10 px-4 py-3 text-left text-sm text-leaf" onClick={() => setSettings(true)}>
-            Задайте дневные нормы групп — от них считаются остатки
+        {untyped && (
+          <button type="button" className="mb-2 rounded-2xl bg-amber-100 px-4 py-3 text-left text-sm text-amber-900" onClick={() => setSettings(true)}>
+            Не у всех продуктов из старого списка выбран тип — выберите его в настройках
           </button>
         )}
 
-        <ul className="flex flex-col gap-2">
-          {groups.map((g) => {
-            const own = portions.filter((p) => p.group === g.id && p.day >= weekFrom)
-            let target: number
-            let eaten: number
-            let caption: string
-            if (unit === 'day') {
-              // Норма дня фиксирована: недобор прошлых дней не переносится
-              target = dailyAt(norms, g.id, shownDay)
-              eaten = sum(own.filter((p) => p.day === shownDay))
-              caption = `из ${formatAmount(target)}`
-            } else {
-              target = weekDays.reduce((s, d) => s + dailyAt(norms, g.id, d), 0)
-              eaten = sum(own)
-              caption = `из ${formatAmount(target)} за неделю`
-            }
-            return (
-              <GroupCard
-                key={g.id}
-                name={g.name}
-                unit={g.unit}
-                target={target}
-                eaten={eaten}
-                caption={caption}
-                onEat={actionDay ? (amount) => void addPortion(actionDay, g.id, amount) : null}
-                onUndo={actionDay && own.some((p) => p.day === actionDay) ? () => void undoPortion(actionDay, g.id) : null}
-                onSetNorm={() => setSettings(true)}
-              />
-            )
-          })}
-        </ul>
+        <FoodSummary days={unit === 'day' ? [shownDay] : weekDays} period={unit === 'day' ? 'дня' : 'недели'} today={today} byDay={byDay} normsOn={normsOn} baseline={baseline} />
+        {unit === 'day' && <MealList meals={meals.filter((m) => m.day === shownDay)} products={products} onOpen={(meal) => setMealSheet({ meal })} />}
 
-        {unit === 'week' && <WeightTrend end={trendEnd} today={today} weights={weights} portions={portions} norms={norms} />}
+        {unit === 'week' && <WeightTrend end={trendEnd} today={today} weights={weights} byDay={byDay} normsOn={normsOn} foodNorms={foodNorms} />}
 
         <Diversity
           unit={unit}
@@ -171,9 +139,8 @@ export default function App() {
           weekDays={weekDays}
           now={now}
           products={products}
-          eaten={eaten}
+          meals={meals}
           norm={diversityAt(diversityNorms, dayKey(trendEnd))}
-          onAdd={() => setAddingProduct(true)}
         />
 
         <h2 className="mt-6 mb-2 px-1 text-sm text-stone-500">Метки</h2>
@@ -207,9 +174,9 @@ export default function App() {
         </div>
       </div>
 
-      {settings && <SettingsPage norms={norms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={() => setSettings(false)} />}
+      {settings && <SettingsPage foodNorms={foodNorms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={() => setSettings(false)} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
-      {addingProduct && <ProductSheet day={shownDay} onClose={() => setAddingProduct(false)} />}
+      {mealSheet && <MealSheet day={shownDay} meal={mealSheet.meal} products={products} onClose={() => setMealSheet(null)} />}
       {weighing && <WeightSheet day={shownDay} weight={weights.find((w) => w.day === shownDay)} onClose={() => setWeighing(false)} />}
       <ErrorToast />
     </>
