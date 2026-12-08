@@ -1,6 +1,6 @@
 import { formatKg } from './amounts'
-import { setFoodFactor, type FoodNorm, type Weight } from './db'
-import { factorAt, fulfilment, type Food, type Norms } from './food'
+import { setFoodNorm, type FoodNorm, type Weight } from './db'
+import { fulfilment, goals, planAt, roundKcal, type Food, type Norms } from './food'
 import { addDays, dayKey, dayNumber, startOfWeek } from './periods'
 
 const WINDOW_DAYS = 21
@@ -90,7 +90,7 @@ type Props = {
   foodNorms: FoodNorm[]
 }
 
-// Вывод за три недели до end: растёт ли вес с целевой скоростью и выполняются ли нормы
+// Вывод за три недели до end: идёт ли вес с целевой скоростью цели и выполняются ли нормы
 export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: Props) {
   const endKey = dayKey(end)
   const from = dayKey(addDays(end, 1 - WINDOW_DAYS))
@@ -101,27 +101,32 @@ export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: 
   const lastFull = endKey === today ? addDays(end, -1) : end
   const days = Array.from({ length: WINDOW_DAYS }, (_, i) => dayKey(addDays(lastFull, i + 1 - WINDOW_DAYS)))
   const f = fulfilment(days, byDay, normsOn)
-  // Норма еды менялась внутри трёх недель: вес ещё не показал, хватает ли новой
+  // Цель или норма еды менялись внутри трёх недель: вес ещё не показал, подходят ли новые
   const changed = foodNorms.some((n) => n.from > days[0] && n.from <= endKey)
 
-  const [lo, hi] = latest ? [latest.kg * 0.0025, latest.kg * 0.005] : [0, 0]
+  const goal = goals.find((g) => g.id === planAt(foodNorms, weights, endKey).goal)!
+  const [lo, hi] = latest ? goal.rate.map((r) => latest.kg * r) : [0, 0]
   // Шаг нормы предлагается только на текущей неделе: он действует с сегодняшнего дня
-  const factor = factorAt(foodNorms, today)
+  const plan = planAt(foodNorms, weights, today)
   let step: number | null = null
   let verdict: string
   if (rate === null) verdict = 'Мало взвешиваний для вывода: нужно хотя бы 4 за 10 дней'
-  else if (f.energy === null) verdict = 'Норма еды ещё подбирается по первым двум неделям учёта'
-  else if (changed) verdict = 'Норма еды недавно менялась: вывод — когда с ней пройдут три недели'
-  else if (rate > hi) {
-    verdict = 'Вес растёт быстрее цели: норму еды можно снизить на 10%'
-    step = -0.1
-  } else if (rate >= lo) verdict = 'Вес растёт в цели: норму еды не трогать'
-  else if (f.energy < 0.9) verdict = 'Норма еды не доедается: поднимать рано, сначала доедать текущую'
-  else {
-    verdict = 'Норма еды выполняется, а вес растёт медленно: подними её на 10%'
-    step = 0.1
-  }
-  if (endKey !== today) step = null
+  else if (f.energy === null) verdict = 'Нет нормы еды: взвесьтесь или задайте её в настройках'
+  else if (changed) verdict = 'Цель или норма еды недавно менялись: вывод — когда с ними пройдут три недели'
+  else if (rate < lo) {
+    if (f.energy < 0.9) verdict = 'Вес ниже цели, но норма еды не доедается: сначала доедать её'
+    else {
+      verdict = 'Вес идёт ниже цели: подними норму еды на 10%'
+      step = 0.1
+    }
+  } else if (rate > hi) {
+    if (f.energy > 1.1) verdict = 'Вес выше цели, но норма еды превышается: сначала держаться её'
+    else {
+      verdict = 'Вес идёт выше цели: снизь норму еды на 10%'
+      step = -0.1
+    }
+  } else verdict = 'Вес идёт по цели: норму еды не трогать'
+  if (endKey !== today || plan.kcal === null) step = null
 
   const rows = [
     { name: 'Еда', share: f.energy },
@@ -149,13 +154,13 @@ export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: 
           <>
             <div className={`text-xl font-semibold tabular-nums ${rate >= lo && rate <= hi ? 'text-leaf' : ''}`}>{signed(rate, 2)} кг в неделю</div>
             <div className="text-xs text-stone-400 tabular-nums">
-              за 3 недели · цель +{formatKg(lo, 2)}…{formatKg(hi, 2)}
+              за 3 недели · цель {signed(lo, 2)}…{signed(hi, 2)}
             </div>
           </>
         )}
         <p className="mt-1 text-sm">{verdict}</p>
         {step !== null && (
-          <button type="button" className="mt-2 rounded-xl bg-stone-900 px-3 py-1.5 text-sm text-white" onClick={() => void setFoodFactor(today, Math.round((factor + step) * 100) / 100)}>
+          <button type="button" className="mt-2 rounded-xl bg-stone-900 px-3 py-1.5 text-sm text-white" onClick={() => void setFoodNorm(today, plan.goal, roundKcal(plan.kcal! * (1 + step!)))}>
             {step > 0 ? 'Поднять' : 'Снизить'} норму еды на 10%
           </button>
         )}

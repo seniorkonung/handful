@@ -1,21 +1,24 @@
 import { useState } from 'react'
-import { db, deleteTag, diversityAt, type DiversityNorm, type FoodNorm, type Tag } from './db'
-import { factorAt } from './food'
+import { db, deleteTag, diversityAt, type DiversityNorm, type FoodNorm, type Tag, type Weight } from './db'
+import { defaultKcal, goals, planAt, type Goal } from './food'
 import { useBackClose } from './useBackClose'
 
 type Props = {
   foodNorms: FoodNorm[]
+  weights: Weight[]
   diversityNorms: DiversityNorm[]
   today: string
   tags: Tag[]
   onClose: () => void
 }
 
-// Отдельная страница поверх главного экрана: нормы и метки; сохраняется всё разом.
+// Отдельная страница поверх главного экрана: цель, нормы и метки; сохраняется всё разом.
 // Изменённая норма действует с сегодняшнего дня, прошлые дни остаются при прежней
-export function SettingsPage({ foodNorms, diversityNorms, today, tags, onClose }: Props) {
-  const currentFactor = factorAt(foodNorms, today)
-  const [factor, setFactor] = useState(currentFactor)
+export function SettingsPage({ foodNorms, weights, diversityNorms, today, tags, onClose }: Props) {
+  const current = planAt(foodNorms, weights, today)
+  const [goal, setGoal] = useState(current.goal)
+  const [kcalInput, setKcalInput] = useState(current.kcal ? String(current.kcal) : '')
+  const kg = weights.filter((w) => w.day <= today).at(-1)?.kg
   const close = useBackClose(onClose)
 
   const currentDiversity = diversityAt(diversityNorms, today)
@@ -29,11 +32,13 @@ export function SettingsPage({ foodNorms, diversityNorms, today, tags, onClose }
 
   const weekly = /^\d+$/.test(diversity.trim()) ? Number(diversity.trim()) : null
   const keptTags = tags.filter((t) => !deleted.includes(t.id))
-  const valid = weekly !== null && [...keptTags, ...added].every((t) => names[t.id].trim())
+  // Пустая норма еды допустима, пока нет веса: тогда нормы нет
+  const kcal = /^\d+$/.test(kcalInput.trim()) && Number(kcalInput) > 0 ? Number(kcalInput) : null
+  const valid = (kcal !== null || kcalInput.trim() === '') && weekly !== null && [...keptTags, ...added].every((t) => names[t.id].trim())
 
   async function save() {
     await db.transaction('rw', [db.foodNorms, db.diversityNorms, db.tags, db.marks], async () => {
-      if (factor !== currentFactor) await db.foodNorms.put({ id: today, from: today, factor })
+      if (kcal !== null && (goal !== current.goal || kcal !== current.kcal)) await db.foodNorms.put({ id: today, from: today, goal, kcal })
       if (weekly !== currentDiversity) await db.diversityNorms.put({ id: today, from: today, weekly: weekly! })
       for (const t of keptTags) if (names[t.id].trim() !== t.name) await db.tags.update(t.id, { name: names[t.id].trim() })
       for (const id of deleted) await deleteTag(id)
@@ -67,15 +72,35 @@ export function SettingsPage({ foodNorms, diversityNorms, today, tags, onClose }
         </div>
 
         <div>
-          <h3 className="mb-2 text-xs text-stone-500">Норма еды — от средней еды первых двух недель, с сегодняшнего дня</h3>
-          <div className="mb-5 flex items-center gap-2">
-            <button type="button" aria-label="Снизить норму еды" className={`${inputClass} w-12`} onClick={() => setFactor((f) => Math.round((f - 0.1) * 100) / 100)} disabled={factor <= 0.5}>
-              −
-            </button>
-            <span className="w-16 text-center font-medium tabular-nums">{Math.round(factor * 100)}%</span>
-            <button type="button" aria-label="Поднять норму еды" className={`${inputClass} w-12`} onClick={() => setFactor((f) => Math.round((f + 0.1) * 100) / 100)}>
-              +
-            </button>
+          <h3 className="mb-2 text-xs text-stone-500">Цель — с сегодняшнего дня</h3>
+          <div className="mb-5 flex gap-1.5">
+            {goals.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                className={`rounded-full px-3 py-1.5 text-sm ${goal === g.id ? 'bg-stone-900 text-white' : 'bg-white text-stone-700 shadow-sm'}`}
+                onClick={() => {
+                  setGoal(g.id as Goal)
+                  if (kg) setKcalInput(String(defaultKcal(g.id, kg)))
+                }}
+              >
+                {g.name}
+              </button>
+            ))}
+          </div>
+
+          <h3 className="mb-2 text-xs text-stone-500">Норма еды, ккал в день — с сегодняшнего дня</h3>
+          <div className="mb-5 flex items-center gap-3">
+            <input
+              aria-label="Норма еды, ккал"
+              inputMode="numeric"
+              value={kcalInput}
+              onChange={(e) => setKcalInput(e.target.value)}
+              className={`${inputClass} w-24 text-right tabular-nums ${kcal === null && kcalInput.trim() !== '' ? 'ring-2 ring-red-400' : ''}`}
+            />
+            <span className="text-xs text-stone-500">
+              {kg ? `для цели по умолчанию ${defaultKcal(goal, kg)} — ${goals.find((g) => g.id === goal)!.kcalPerKg} ккал на кг` : 'по умолчанию — от веса: взвесьтесь'}
+            </span>
           </div>
 
           <h3 className="mb-2 text-xs text-stone-500">Разнообразие — разных продуктов за неделю, с сегодняшнего дня</h3>

@@ -1,6 +1,5 @@
 import { productById } from './catalog'
 import type { FoodNorm, Meal, Weight } from './db'
-import { addDays, dayKey, dayNumber } from './periods'
 
 // Доля продукта относительно других продуктов приёма; вес доли делится на сумму весов приёма.
 // Доля видна цветом продукта
@@ -56,45 +55,48 @@ export function foodByDay(meals: Meal[]) {
   return byDay
 }
 
-export const BASELINE_DAYS = 14
+// Цель: норма еды по умолчанию на кг веса и целевая скорость веса — доли веса за неделю
+export type Goal = 'gain' | 'maintain' | 'lose'
+export const goals: { id: Goal; name: string; kcalPerKg: number; rate: [number, number] }[] = [
+  { id: 'gain', name: 'Набор', kcalPerKg: 40, rate: [0.0025, 0.005] },
+  { id: 'maintain', name: 'Поддержание', kcalPerKg: 33, rate: [-0.001, 0.001] },
+  { id: 'lose', name: 'Похудение', kcalPerKg: 27, rate: [-0.01, -0.005] },
+]
 
-// Средняя еда первых двух недель учёта — по дням с приёмами среди 14 дней от первого приёма.
-// first — день первого приёма; energy — null, пока две недели не прошли
-export function foodBaseline(byDay: Map<string, Food>, today: string) {
-  const first = [...byDay.keys()].sort()[0]
-  if (!first) return null
-  const from = dayKey(addDays(new Date(first + 'T00:00'), BASELINE_DAYS))
-  if (from > today) return { first, from, energy: null }
-  const days = [...byDay.entries()].filter(([d]) => d < from)
-  return { first, from, energy: days.reduce((s, [, f]) => s + f.energy, 0) / days.length }
+export const roundKcal = (kcal: number) => Math.round(kcal / 50) * 50
+export const defaultKcal = (goal: Goal, kg: number) => roundKcal(goals.find((g) => g.id === goal)!.kcalPerKg * kg)
+
+// Цель и норма еды дня — последняя запись не позже дня; без записей — набор с нормой от последнего веса
+export function planAt(foodNorms: FoodNorm[], weights: Weight[], day: string): { goal: Goal; kcal: number | null } {
+  const norm = foodNorms.filter((n) => n.from <= day).sort((a, b) => a.from.localeCompare(b.from)).at(-1)
+  if (norm) return norm
+  const weight = weights.filter((w) => w.day <= day).at(-1)
+  return { goal: 'gain', kcal: weight ? defaultKcal('gain', weight.kg) : null }
 }
 
-export type Baseline = ReturnType<typeof foodBaseline>
-
-export function factorAt(norms: FoodNorm[], day: string) {
-  return norms.filter((n) => n.from <= day).sort((a, b) => a.from.localeCompare(b.from)).at(-1)?.factor ?? 1
-}
-
-// Нормы дня: еда — средняя первых двух недель с шагами, белок — 2 г на кг последнего веса,
-// овощи и фрукты — 400 г по ВОЗ; null — нормы нет
-export function normsAt(baseline: Baseline, foodNorms: FoodNorm[], weights: Weight[], day: string): Norms {
+// Нормы дня: еда — по цели, белок — 2 г на кг последнего веса, овощи и фрукты — 400 г по ВОЗ; null — нормы нет
+export function normsAt(foodNorms: FoodNorm[], weights: Weight[], day: string): Norms {
   const weight = weights.filter((w) => w.day <= day).at(-1)
   return {
-    energy: baseline?.energy != null && day >= baseline.from ? baseline.energy * factorAt(foodNorms, day) : null,
+    energy: planAt(foodNorms, weights, day).kcal,
     protein: weight ? weight.kg * 2 : null,
     produce: 400,
   }
 }
 
-// Доля выполнения норм за дни: съеденное в днях с нормой к сумме норм; null — норм в эти дни не было
-export function fulfilment(days: string[], byDay: Map<string, Food>, normsOn: (day: string) => Norms) {
-  const share = (key: keyof Food) => {
+// Съеденное и сумма норм за дни; съеденное считается только в днях с нормой. norm — null, если норм не было
+export function totals(days: string[], byDay: Map<string, Food>, normsOn: (day: string) => Norms) {
+  const total = (key: keyof Food) => {
     const withNorm = days.filter((d) => normsOn(d)[key] !== null)
     const norm = withNorm.reduce((s, d) => s + normsOn(d)[key]!, 0)
-    return norm ? withNorm.reduce((s, d) => s + (byDay.get(d)?.[key] ?? 0), 0) / norm : null
+    return { eaten: withNorm.reduce((s, d) => s + (byDay.get(d)?.[key] ?? 0), 0), norm: withNorm.length ? norm : null }
   }
-  return { energy: share('energy'), protein: share('protein'), produce: share('produce') }
+  return { energy: total('energy'), protein: total('protein'), produce: total('produce') }
 }
 
-// Сколько дней прошло с первого приёма: для подписи «подбираем норму»
-export const baselineDay = (baseline: NonNullable<Baseline>, today: string) => dayNumber(today) - dayNumber(baseline.first) + 1
+// Доля выполнения норм за дни; null — норм в эти дни не было
+export function fulfilment(days: string[], byDay: Map<string, Food>, normsOn: (day: string) => Norms) {
+  const t = totals(days, byDay, normsOn)
+  const share = ({ eaten, norm }: { eaten: number; norm: number | null }) => (norm ? eaten / norm : null)
+  return { energy: share(t.energy), protein: share(t.protein), produce: share(t.produce) }
+}

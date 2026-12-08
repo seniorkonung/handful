@@ -1,51 +1,55 @@
 import type { Meal } from './db'
-import { BASELINE_DAYS, baselineDay, fulfilment, shareClass, sizes, type Baseline, type Food, type Norms } from './food'
+import { shareClass, sizes, totals, type Food, type Goal, type Norms } from './food'
+
+const number = new Intl.NumberFormat('ru-RU')
 
 type Props = {
   // Дни показанного периода: день или неделя
   days: string[]
-  period: 'дня' | 'недели'
-  today: string
+  period: 'день' | 'неделю'
   byDay: Map<string, Food>
   normsOn: (day: string) => Norms
-  baseline: Baseline
+  // Цель последнего дня периода: от неё зависит, хорошо ли съесть больше нормы еды
+  goal: Goal
 }
 
-// Еда, белок, овощи и фрукты периода — процентом от нормы; граммов и калорий не видно: оценка грубая
-export function FoodSummary({ days, period, today, byDay, normsOn, baseline }: Props) {
-  const f = fulfilment(days, byDay, normsOn)
-  const energyNote = !baseline
-    ? `Норма — средняя еда первых ${BASELINE_DAYS} дней учёта`
-    : baseline.energy === null
-      ? `Подбираем норму: день ${baselineDay(baseline, today)} из ${BASELINE_DAYS}`
-      : 'Нормы тогда ещё не было'
+// Еда, белок, овощи и фрукты периода — числом из нормы, как разнообразие, с полосой прогресса
+export function FoodSummary({ days, period, byDay, normsOn, goal }: Props) {
+  const t = totals(days, byDay, normsOn)
   const rows = [
-    { name: 'Еда', share: f.energy, note: energyNote },
-    { name: 'Белок', share: f.protein, note: 'Норма — от веса: взвесьтесь' },
-    { name: 'Овощи и фрукты', share: f.produce, note: '' },
+    { name: 'Еда', ...t.energy, unit: 'ккал', step: 10, more: goal === 'gain', note: 'Нет нормы: взвесьтесь или задайте её в настройках' },
+    { name: 'Белок', ...t.protein, unit: 'г', step: 1, more: true, note: 'Норма — от веса: взвесьтесь' },
+    { name: 'Овощи и фрукты', ...t.produce, unit: 'г', step: 10, more: true, note: '' },
   ]
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm">
-      {rows.map((r) => (
-        <div key={r.name}>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-sm text-stone-500">{r.name}</span>
-            {r.share === null ? (
-              <span className="text-right text-sm text-stone-400">{r.note}</span>
-            ) : (
-              <span className="text-sm text-stone-500">
-                <span className={`text-2xl font-semibold tabular-nums ${r.share >= 1 ? 'text-leaf' : 'text-stone-900'}`}>{Math.round(r.share * 100)}%</span> нормы {period}
-              </span>
+      {rows.map((r) => {
+        const share = r.norm ? r.eaten / r.norm : 0
+        // Зелёный — норма набрана; при поддержании и похудении больше 110% — перебор
+        const over = !r.more && share > 1.1
+        const done = !over && share >= (r.more ? 1 : 0.9)
+        const round = (x: number) => number.format(Math.round(x / r.step) * r.step)
+        return (
+          <div key={r.name}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm text-stone-500">{r.name}</span>
+              {r.norm === null ? (
+                <span className="text-right text-sm text-stone-400">{r.note}</span>
+              ) : (
+                <span className="text-sm text-stone-500 tabular-nums">
+                  <span className={`text-base font-semibold ${over ? 'text-amber-700' : done ? 'text-leaf' : 'text-stone-900'}`}>{round(r.eaten)}</span> из {round(r.norm)} {r.unit} за {period}
+                </span>
+              )}
+            </div>
+            {r.norm !== null && (
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
+                <div className={`h-full rounded-full ${over ? 'bg-amber-500' : done ? 'bg-leaf' : 'bg-stone-400'}`} style={{ width: `${Math.min(100, share * 100)}%` }} />
+              </div>
             )}
           </div>
-          {r.share !== null && (
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
-              <div className={`h-full rounded-full ${r.share >= 1 ? 'bg-leaf' : 'bg-stone-400'}`} style={{ width: `${Math.min(100, r.share * 100)}%` }} />
-            </div>
-          )}
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

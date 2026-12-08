@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Share, Size } from './food'
+import type { Goal, Share, Size } from './food'
 
 // Пользовательская пометка дня, например «омега-3» или «витамин D»
 export type Tag = {
@@ -24,11 +24,12 @@ export type Meal = {
   createdAt: number
 }
 
-// Шаг нормы еды — множитель средней еды первых двух недель, действует с дня from до следующей записи
+// Цель и норма еды в ккал в день, действуют с дня from до следующей записи
 export type FoodNorm = {
   id: string
   from: string
-  factor: number
+  goal: Goal
+  kcal: number
 }
 
 // Норма разнообразия — разных продуктов за неделю, действует с дня from до следующей записи
@@ -55,8 +56,8 @@ export const db = new Dexie('handful') as Dexie & {
 
 // Без обратной совместимости (ADR 0002): схема объявлена одной версией, при изменении номер растёт,
 // а данные старой схемы не переносятся. Приёмы старой схемы ссылаются на продукты пользователя,
-// которых больше нет, поэтому они удаляются, а не остаются пустыми
-db.version(7)
+// которых больше нет, а нормы еды были множителями: они удаляются, а не остаются в старом виде
+db.version(8)
   .stores({
     tags: 'id, createdAt',
     marks: 'id, day, tagId',
@@ -65,7 +66,10 @@ db.version(7)
     diversityNorms: 'id',
     weights: 'day',
   })
-  .upgrade((tx) => tx.table('meals').clear())
+  .upgrade(async (tx) => {
+    await tx.table('meals').clear()
+    await tx.table('foodNorms').clear()
+  })
 
 export async function markDay(day: string, tagId: string) {
   await db.marks.put({ id: `${day}:${tagId}`, day, tagId })
@@ -90,9 +94,9 @@ export async function deleteTag(id: string) {
   })
 }
 
-// Шаг нормы еды действует с сегодняшнего дня
-export async function setFoodFactor(today: string, factor: number) {
-  await db.foodNorms.put({ id: today, from: today, factor })
+// Цель и норма еды действуют с сегодняшнего дня
+export async function setFoodNorm(today: string, goal: Goal, kcal: number) {
+  await db.foodNorms.put({ id: today, from: today, goal, kcal })
 }
 
 // Без записи норма разнообразия — 35: ориентир «30 растений в неделю» плюс источники белка
