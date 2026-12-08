@@ -65,7 +65,8 @@ export default function App() {
   const shownDay = dayKey(start)
   const weekDays = Array.from({ length: 7 }, (_, i) => dayKey(addDays(startOfWeek(start), i)))
   const byDay = foodByDay(meals)
-  const normsOn = (day: string) => normsAt(foodNorms, weights, day)
+  const history = { foodNorms, weights, mealDays: [...new Set(meals.map((m) => m.day))].sort() }
+  const normsOn = (day: string) => normsAt(history, day)
 
   const tabClass = (active: boolean) => `shrink-0 rounded-full px-3 py-1.5 text-sm ${active ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`
   const arrowClass = 'flex size-9 items-center justify-center rounded-full disabled:opacity-30'
@@ -119,10 +120,10 @@ export default function App() {
 
         {unit === 'day' && <WeightEntry day={shownDay} today={today} weights={weights} onOpen={() => setWeighing(true)} />}
 
-        <FoodSummary days={unit === 'day' ? [shownDay] : weekDays} period={unit === 'day' ? 'день' : 'неделю'} byDay={byDay} normsOn={normsOn} goal={planAt(foodNorms, weights, dayKey(trendEnd)).goal} />
+        <FoodSummary days={unit === 'day' ? [shownDay] : weekDays} period={unit === 'day' ? 'день' : 'неделю'} byDay={byDay} normsOn={normsOn} goal={planAt(history, dayKey(trendEnd)).goal} />
         {unit === 'day' && <MealList meals={meals.filter((m) => m.day === shownDay)} onOpen={(meal) => setMealSheet({ meal })} />}
 
-        {unit === 'week' && <WeightTrend end={trendEnd} today={today} weights={weights} byDay={byDay} normsOn={normsOn} foodNorms={foodNorms} />}
+        {unit === 'week' && <WeightTrend end={trendEnd} today={today} history={history} byDay={byDay} normsOn={normsOn} />}
 
         <Diversity
           unit={unit}
@@ -164,7 +165,7 @@ export default function App() {
         </div>
       </div>
 
-      {settings && <SettingsPage foodNorms={foodNorms} weights={weights} diversityNorms={diversityNorms} today={today} tags={tags} onClose={() => setSettings(false)} />}
+      {settings && <SettingsPage history={history} diversityNorms={diversityNorms} today={today} tags={tags} onClose={() => setSettings(false)} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
       {mealSheet && <MealSheet day={shownDay} meal={mealSheet.meal} meals={meals} onClose={() => setMealSheet(null)} />}
       {weighing && <WeightSheet day={shownDay} weight={weights.find((w) => w.day === shownDay)} onClose={() => setWeighing(false)} />}

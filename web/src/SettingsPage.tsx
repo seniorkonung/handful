@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import { db, deleteTag, diversityAt, type DiversityNorm, type FoodNorm, type Tag, type Weight } from './db'
-import { defaultKcal, goals, planAt, type Goal } from './food'
+import { db, deleteTag, diversityAt, type DiversityNorm, type Tag } from './db'
+import { defaultKcal, goals, planAt, type Goal, type History } from './food'
 import { useBackClose } from './useBackClose'
 
 type Props = {
-  foodNorms: FoodNorm[]
-  weights: Weight[]
+  history: History
   diversityNorms: DiversityNorm[]
   today: string
   tags: Tag[]
@@ -14,11 +13,11 @@ type Props = {
 
 // Отдельная страница поверх главного экрана: цель, нормы и метки; сохраняется всё разом.
 // Изменённая норма действует с сегодняшнего дня, прошлые дни остаются при прежней
-export function SettingsPage({ foodNorms, weights, diversityNorms, today, tags, onClose }: Props) {
-  const current = planAt(foodNorms, weights, today)
+export function SettingsPage({ history, diversityNorms, today, tags, onClose }: Props) {
+  const current = planAt(history, today)
   const [goal, setGoal] = useState(current.goal)
   const [kcalInput, setKcalInput] = useState(current.kcal ? String(current.kcal) : '')
-  const kg = weights.filter((w) => w.day <= today).at(-1)?.kg
+  const kg = history.weights.filter((w) => w.day <= today).at(-1)?.kg
   const close = useBackClose(onClose)
 
   const currentDiversity = diversityAt(diversityNorms, today)

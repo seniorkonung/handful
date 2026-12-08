@@ -1,5 +1,6 @@
 import { productById } from './catalog'
 import type { FoodNorm, Meal, Weight } from './db'
+import { dayNumber } from './periods'
 
 // Доля продукта относительно других продуктов приёма; вес доли делится на сумму весов приёма.
 // Доля видна цветом продукта
@@ -66,19 +67,36 @@ export const goals: { id: Goal; name: string; kcalPerKg: number; rate: [number, 
 export const roundKcal = (kcal: number) => Math.round(kcal / 50) * 50
 export const defaultKcal = (goal: Goal, kg: number) => roundKcal(goals.find((g) => g.id === goal)!.kcalPerKg * kg)
 
-// Цель и норма еды дня — последняя запись не позже дня; без записей — набор с нормой от последнего веса
-export function planAt(foodNorms: FoodNorm[], weights: Weight[], day: string): { goal: Goal; kcal: number | null } {
+// Записи, от которых зависят нормы дня; mealDays — дни с приёмами по возрастанию
+export type History = { foodNorms: FoodNorm[]; weights: Weight[]; mealDays: string[] }
+
+const BREAK_DAYS = 14
+
+// Начало последнего перерыва в учёте не позже day: день, перед которым 14 дней и больше не было приёмов.
+// Сам day тоже проверяется: в первый день после перерыва приёмов ещё может не быть; null — перерывов не было
+export function breakAt(mealDays: string[], day: string) {
+  const days = [...mealDays.filter((d) => d < day), day]
+  let found: string | null = null
+  for (let i = 1; i < days.length; i++) if (dayNumber(days[i]) - dayNumber(days[i - 1]) > BREAK_DAYS) found = days[i]
+  return found
+}
+
+// Цель и норма еды дня — последняя запись не позже дня. Без записи или после перерыва в учёте позже записи
+// норма от последнего веса по цели записи, без записей — по набору
+export function planAt({ foodNorms, weights, mealDays }: History, day: string): { goal: Goal; kcal: number | null } {
   const norm = foodNorms.filter((n) => n.from <= day).sort((a, b) => a.from.localeCompare(b.from)).at(-1)
-  if (norm) return norm
+  const after = breakAt(mealDays, day)
+  if (norm && !(after && after > norm.from)) return norm
+  const goal = norm?.goal ?? 'gain'
   const weight = weights.filter((w) => w.day <= day).at(-1)
-  return { goal: 'gain', kcal: weight ? defaultKcal('gain', weight.kg) : null }
+  return { goal, kcal: weight ? defaultKcal(goal, weight.kg) : null }
 }
 
 // Нормы дня: еда — по цели, белок — 2 г на кг последнего веса, овощи и фрукты — 400 г по ВОЗ; null — нормы нет
-export function normsAt(foodNorms: FoodNorm[], weights: Weight[], day: string): Norms {
-  const weight = weights.filter((w) => w.day <= day).at(-1)
+export function normsAt(history: History, day: string): Norms {
+  const weight = history.weights.filter((w) => w.day <= day).at(-1)
   return {
-    energy: planAt(foodNorms, weights, day).kcal,
+    energy: planAt(history, day).kcal,
     protein: weight ? weight.kg * 2 : null,
     produce: 400,
   }

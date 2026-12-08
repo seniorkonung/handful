@@ -1,6 +1,6 @@
 import { formatKg } from './amounts'
-import { setFoodNorm, type FoodNorm, type Weight } from './db'
-import { fulfilment, goals, planAt, roundKcal, type Food, type Norms } from './food'
+import { setFoodNorm, type Weight } from './db'
+import { breakAt, fulfilment, goals, planAt, roundKcal, type Food, type History, type Norms } from './food'
 import { addDays, dayKey, dayNumber, startOfWeek } from './periods'
 
 const WINDOW_DAYS = 21
@@ -85,14 +85,14 @@ type Props = {
   // Последний учитываемый день: конец показанной недели, не позже сегодня
   end: Date
   today: string
-  weights: Weight[]
+  history: History
   byDay: Map<string, Food>
   normsOn: (day: string) => Norms
-  foodNorms: FoodNorm[]
 }
 
 // Вывод за три недели до end: идёт ли вес с целевой скоростью цели и выполняются ли нормы
-export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: Props) {
+export function WeightTrend({ end, today, history, byDay, normsOn }: Props) {
+  const { weights, foodNorms } = history
   const endKey = dayKey(end)
   const from = dayKey(addDays(end, 1 - WINDOW_DAYS))
   const latest = weights.filter((w) => w.day <= endKey).at(-1)
@@ -102,18 +102,21 @@ export function WeightTrend({ end, today, weights, byDay, normsOn, foodNorms }: 
   const lastFull = endKey === today ? addDays(end, -1) : end
   const days = Array.from({ length: WINDOW_DAYS }, (_, i) => dayKey(addDays(lastFull, i + 1 - WINDOW_DAYS)))
   const f = fulfilment(days, byDay, normsOn)
-  // Цель или норма еды менялись внутри трёх недель: вес ещё не показал, подходят ли новые
+  // Цель или норма еды менялись внутри трёх недель или учёт возобновился после перерыва: вес ещё не показал, подходит ли норма
   const changed = foodNorms.some((n) => n.from > days[0] && n.from <= endKey)
+  const after = breakAt(history.mealDays, endKey)
+  const resumed = after !== null && after > days[0]
 
-  const goal = goals.find((g) => g.id === planAt(foodNorms, weights, endKey).goal)!
+  const goal = goals.find((g) => g.id === planAt(history, endKey).goal)!
   const [lo, hi] = latest ? goal.rate.map((r) => latest.kg * r) : [0, 0]
   // Новая норма предлагается только на текущей неделе: она действует с сегодняшнего дня.
   // Шаг считается от съеденного, а не только от нормы: иначе при еде сверх нормы «повышение» оказалось бы шагом назад
-  const plan = planAt(foodNorms, weights, today)
+  const plan = planAt(history, today)
   let target: number | null = null
   let verdict: string
   if (rate === null) verdict = 'Мало взвешиваний для вывода: нужно хотя бы 4 за 10 дней'
   else if (f.energy === null) verdict = 'Нет нормы еды: взвесьтесь или задайте её в настройках'
+  else if (resumed) verdict = 'Учёт возобновился после перерыва, норма еды — снова от веса: вывод — через три недели'
   else if (changed) verdict = 'Цель или норма еды недавно менялись: вывод — когда с ними пройдут три недели'
   else if (rate < lo) {
     if (f.energy < 0.9) verdict = 'Вес ниже цели, но норма еды не доедается: сначала доедать её'
