@@ -168,7 +168,7 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
           <ul className="mb-2 flex flex-col gap-1 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
             {sizes.map((s) => (
               <li key={s.id}>
-                <span className="font-medium text-stone-900">{s.name}</span> — {s.examples}
+                <span className="font-medium text-stone-900">{s.name}</span> <span className="text-stone-400 tabular-nums">≈ {s.grams} г</span> — {s.examples}
               </li>
             ))}
             <li className="text-stone-500">Горсть орехов или конфета — меньше перекуса: добавьте минимумом к соседнему приёму</li>
