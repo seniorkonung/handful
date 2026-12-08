@@ -1,8 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { catalog, productById, type CatalogProduct } from './catalog'
 import { db, type Meal } from './db'
 import { shareClass, shares, sizes, type Share, type Size } from './food'
-import { Sheet } from './Sheet'
 import { useBackClose } from './useBackClose'
 
 // Касание продукта перебирает доли: основная → средняя → минимум → убран
@@ -12,8 +11,29 @@ const FREQUENT_COUNT = 12
 
 const normalize = (s: string) => s.toLowerCase().replaceAll('ё', 'е')
 
-// Новый или изменяемый приём пищи дня. Весь список длинный: продукт ищется по названию или категории,
-// частые продукты — сверху, категории свёрнуты до касания
+// Клавиатура открыта: видимая область заметно ниже самой высокой за время показа экрана
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    let max = vv.height
+    const onResize = () => {
+      max = Math.max(max, vv.height)
+      setOpen(vv.height < max * 0.75)
+    }
+    vv.addEventListener('resize', onResize)
+    return () => vv.removeEventListener('resize', onResize)
+  }, [])
+  return open
+}
+
+// Касание продукта не забирает фокус у поиска: клавиатура остаётся открытой
+const keepFocus = (e: React.MouseEvent) => e.preventDefault()
+
+// Новый или изменяемый приём пищи дня — экран на всю высоту. Весь список длинный: продукт ищется по названию
+// или категории, частые продукты — сверху, категории свёрнуты до касания. Пока открыта клавиатура,
+// размер и кнопка спрятаны: при поиске они не нужны, а места мало
 export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Meal | undefined; meals: Meal[]; onClose: () => void }) {
   const close = useBackClose(onClose)
   const [items, setItems] = useState<Record<string, Share>>(() => Object.fromEntries(meal?.items.map((i) => [i.productId, i.share]) ?? []))
@@ -21,6 +41,8 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string[]>([])
   const [sizeHelp, setSizeHelp] = useState(false)
+  const [shareHelp, setShareHelp] = useState(false)
+  const keyboard = useKeyboardOpen()
   const valid = Object.keys(items).length > 0 && size
 
   // Частые — по приёмам последних 30 дней до показанного дня
@@ -59,139 +81,142 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
     close()
   }
 
-  const chip = 'rounded-full px-3 py-1.5 text-sm'
-  const chips = (products: CatalogProduct[]) => (
-    <div className="flex flex-wrap gap-1.5">
+  const chip = 'shrink-0 rounded-full px-3 py-1.5 text-sm whitespace-nowrap'
+  const chips = (products: CatalogProduct[], wrap = true) => (
+    <div className={wrap ? 'flex flex-wrap gap-1.5' : '-mx-4 flex gap-1.5 overflow-x-auto px-4'}>
       {products.map((p) => (
-        <button key={p.id} type="button" className={`${chip} ${items[p.id] ? shareClass(items[p.id]) : 'bg-stone-100 text-stone-700'}`} onClick={() => tap(p.id)}>
+        <button key={p.id} type="button" className={`${chip} ${items[p.id] ? shareClass(items[p.id]) : 'bg-stone-100 text-stone-700'}`} onMouseDown={keepFocus} onClick={() => tap(p.id)}>
           {p.name}
         </button>
       ))}
     </div>
   )
   const selected = Object.keys(items).flatMap((id) => productById.get(id) ?? [])
+  const help = (on: boolean) => `flex size-5 shrink-0 items-center justify-center rounded-full text-xs ${on ? 'bg-stone-900 text-white' : 'bg-stone-200 text-stone-600'}`
 
   return (
-    <Sheet onClose={close}>
-      <div className="sticky -top-4 z-10 -mx-4 -mt-4 bg-white px-4 pt-4 pb-2">
-        <div className="relative">
-          <input
-            type="search"
-            value={query}
-            placeholder="Найти продукт"
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full rounded-xl bg-stone-100 px-3 py-2 pr-9 outline-none [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button type="button" aria-label="Очистить поиск" className="absolute inset-y-0 right-0 px-3 text-stone-400" onClick={() => setQuery('')}>
-              ✕
-            </button>
-          )}
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
-          Касание:
-          {shares.map((s) => (
-            <span key={s.id} className={`rounded-full px-2 py-0.5 ${s.className}`}>
-              {s.name}
-            </span>
-          ))}
-          → убрать
-        </div>
-      </div>
-
-      {selected.length > 0 && (
-        <div className="mb-3">
-          <div className="mb-1.5 text-xs text-stone-500">В приёме</div>
-          {chips(selected)}
-        </div>
-      )}
-
-      {words.length ? (
-        found.length === 0 ? (
-          <p className="mb-3 text-sm text-stone-400">Ничего не нашлось — отметьте «Другое…» в подходящей категории</p>
-        ) : (
-          found.map((c) => (
-            <div key={c.name} className="mb-3">
-              <div className="mb-1.5 text-xs text-stone-500">{c.name}</div>
-              {chips(c.products)}
-            </div>
-          ))
-        )
-      ) : (
-        <>
-          {frequent.length > 0 && (
-            <div className="mb-3">
-              <div className="mb-1.5 text-xs text-stone-500">Частые</div>
-              {chips(frequent)}
-            </div>
-          )}
-          <ul className="mb-1">
-            {catalog.map((c) => {
-              const isOpen = open.includes(c.name)
-              const picked = c.products.filter((p) => items[p.id]).length
-              return (
-                <li key={c.name} className="border-t border-stone-100">
-                  <button
-                    type="button"
-                    className="flex w-full items-center justify-between py-2.5 text-left text-sm"
-                    onClick={() => setOpen((o) => (isOpen ? o.filter((n) => n !== c.name) : [...o, c.name]))}
-                  >
-                    <span>
-                      {c.name} {picked > 0 && <span className="text-leaf">· {picked}</span>}
-                    </span>
-                    <svg viewBox="0 0 24 24" className={`size-4 text-stone-400 transition-transform ${isOpen ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="m9 18 6-6-6-6" />
-                    </svg>
-                  </button>
-                  {isOpen && <div className="pb-3">{chips(c.products)}</div>}
-                </li>
-              )
-            })}
-          </ul>
-        </>
-      )}
-
-      <div className="sticky -bottom-[max(1rem,env(safe-area-inset-bottom))] -mx-4 mt-3 bg-white px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mb-1.5 flex items-center gap-1.5 text-xs text-stone-500">
-          Размер — относительно обычного приёма
-          <button
-            type="button"
-            aria-label="Примеры размеров"
-            aria-expanded={sizeHelp}
-            className={`flex size-5 items-center justify-center rounded-full text-xs ${sizeHelp ? 'bg-stone-900 text-white' : 'bg-stone-200 text-stone-600'}`}
-            onClick={() => setSizeHelp((h) => !h)}
-          >
+    <div className="fixed inset-0 z-10 mx-auto flex max-w-xl flex-col bg-white">
+      <div className="shrink-0 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="Закрыть" className="-ml-2 flex size-9 shrink-0 items-center justify-center text-stone-500" onClick={close}>
+            ✕
+          </button>
+          <div className="relative min-w-0 flex-1">
+            <input
+              type="search"
+              value={query}
+              placeholder="Найти продукт"
+              onChange={(e) => setQuery(e.target.value)}
+              className="w-full rounded-xl bg-stone-100 px-3 py-2 pr-9 outline-none [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button type="button" aria-label="Очистить поиск" className="absolute inset-y-0 right-0 px-3 text-stone-400" onMouseDown={keepFocus} onClick={() => setQuery('')}>
+                ✕
+              </button>
+            )}
+          </div>
+          <button type="button" aria-label="Как отмечать доли" aria-expanded={shareHelp} className={help(shareHelp)} onMouseDown={keepFocus} onClick={() => setShareHelp((h) => !h)}>
             ?
           </button>
         </div>
-        {sizeHelp && (
-          <ul className="mb-2 flex flex-col gap-1 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
-            {sizes.map((s) => (
-              <li key={s.id}>
-                <span className="font-medium text-stone-900">{s.name}</span> <span className="text-stone-400 tabular-nums">≈ {s.grams} г</span> — {s.examples}
-              </li>
+        {shareHelp && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
+            Касание:
+            {shares.map((s) => (
+              <span key={s.id} className={`rounded-full px-2 py-0.5 ${s.className}`}>
+                {s.name}
+              </span>
             ))}
-            <li className="text-stone-500">Горсть орехов или конфета — меньше перекуса: добавьте минимумом к соседнему приёму</li>
-          </ul>
+            → убрать
+          </div>
         )}
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          {sizes.map((s) => (
-            <button key={s.id} type="button" className={`${chip} ${size === s.id ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`} onClick={() => setSize(s.id)}>
-              {s.name}
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-2">
-          {meal && (
-            <button type="button" className="rounded-xl px-4 text-sm text-stone-500" onClick={() => void remove()}>
-              Удалить
-            </button>
-          )}
-          <button type="button" disabled={!valid} className="flex-1 rounded-xl bg-stone-900 py-2 text-white disabled:opacity-30" onClick={() => void save()}>
-            {meal ? 'Сохранить' : 'Добавить приём'}
-          </button>
-        </div>
+        {selected.length > 0 && <div className="mt-2">{chips(selected, false)}</div>}
       </div>
-    </Sheet>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1">
+        {words.length ? (
+          found.length === 0 ? (
+            <p className="mb-3 text-sm text-stone-400">Ничего не нашлось — отметьте «Другое…» в подходящей категории</p>
+          ) : (
+            found.map((c) => (
+              <div key={c.name} className="mb-3">
+                <div className="mb-1.5 text-xs text-stone-500">{c.name}</div>
+                {chips(c.products)}
+              </div>
+            ))
+          )
+        ) : (
+          <>
+            {frequent.length > 0 && (
+              <div className="mb-3">
+                <div className="mb-1.5 text-xs text-stone-500">Частые</div>
+                {chips(frequent)}
+              </div>
+            )}
+            <ul className="mb-1">
+              {catalog.map((c) => {
+                const isOpen = open.includes(c.name)
+                const picked = c.products.filter((p) => items[p.id]).length
+                return (
+                  <li key={c.name} className="border-t border-stone-100">
+                    <button
+                      type="button"
+                      className="flex w-full items-center justify-between py-2.5 text-left text-sm"
+                      onClick={() => setOpen((o) => (isOpen ? o.filter((n) => n !== c.name) : [...o, c.name]))}
+                    >
+                      <span>
+                        {c.name} {picked > 0 && <span className="text-leaf">· {picked}</span>}
+                      </span>
+                      <svg viewBox="0 0 24 24" className={`size-4 text-stone-400 transition-transform ${isOpen ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="m9 18 6-6-6-6" />
+                      </svg>
+                    </button>
+                    {isOpen && <div className="pb-3">{chips(c.products)}</div>}
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
+      </div>
+
+      {!keyboard && (
+        <div className="shrink-0 border-t border-stone-100 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="mb-1.5 flex items-center gap-1.5 text-xs text-stone-500">
+            Размер
+            <button type="button" aria-label="Примеры размеров" aria-expanded={sizeHelp} className={help(sizeHelp)} onClick={() => setSizeHelp((h) => !h)}>
+              ?
+            </button>
+          </div>
+          {sizeHelp && (
+            <ul className="mb-2 flex flex-col gap-1 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
+              {sizes.map((s) => (
+                <li key={s.id}>
+                  <span className="font-medium text-stone-900">{s.name}</span> <span className="text-stone-400 tabular-nums">≈ {s.grams} г</span> — {s.examples}
+                </li>
+              ))}
+              <li className="text-stone-500">Горсть орехов или конфета — меньше перекуса: добавьте минимумом к соседнему приёму</li>
+            </ul>
+          )}
+          <div className="mb-2 flex gap-1">
+            {sizes.map((s) => (
+              <button key={s.id} type="button" className={`flex-auto rounded-full px-1.5 py-1.5 text-xs whitespace-nowrap ${size === s.id ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`} onClick={() => setSize(s.id)}>
+                {s.name}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            {meal && (
+              <button type="button" className="rounded-xl px-4 text-sm text-stone-500" onClick={() => void remove()}>
+                Удалить
+              </button>
+            )}
+            <button type="button" disabled={!valid} className="flex-1 rounded-xl bg-stone-900 py-2 text-white disabled:opacity-30" onClick={() => void save()}>
+              {meal ? 'Сохранить' : 'Добавить приём'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
