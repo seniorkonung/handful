@@ -1,34 +1,47 @@
 import { useState } from 'react'
-import { createProduct, db, type Meal, type Product } from './db'
-import { foodTypes, shareClass, shares, sizes, type FoodType, type Share, type Size } from './food'
+import { catalog, productById, type CatalogProduct } from './catalog'
+import { db, type Meal } from './db'
+import { shareClass, shares, sizes, type Share, type Size } from './food'
 import { Sheet } from './Sheet'
-import { TypeSelect } from './TypeSelect'
 import { useBackClose } from './useBackClose'
 
 // Касание продукта перебирает доли: основная → средняя → минимум → убран
 const nextShare: Record<Share | 'none', Share | undefined> = { none: 'main', main: 'medium', medium: 'minor', minor: undefined }
+const FREQUENT_DAYS = 30
+const FREQUENT_COUNT = 12
 
-// Новый или изменяемый приём пищи дня; продукты без типа из старого списка не предлагаются
-export function MealSheet({ day, meal, products, onClose }: { day: string; meal: Meal | undefined; products: Product[]; onClose: () => void }) {
+const normalize = (s: string) => s.toLowerCase().replaceAll('ё', 'е')
+
+// Новый или изменяемый приём пищи дня. Весь список длинный: продукт ищется по названию или категории,
+// частые продукты — сверху, категории свёрнуты до касания
+export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Meal | undefined; meals: Meal[]; onClose: () => void }) {
   const close = useBackClose(onClose)
   const [items, setItems] = useState<Record<string, Share>>(() => Object.fromEntries(meal?.items.map((i) => [i.productId, i.share]) ?? []))
   const [size, setSize] = useState<Size | null>(meal?.size ?? null)
-  const [newName, setNewName] = useState('')
-  const [newType, setNewType] = useState<FoodType | ''>('')
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState<string[]>([])
   const valid = Object.keys(items).length > 0 && size
 
-  function tap(id: string) {
-    setItems(({ [id]: current, ...rest }) => {
-      const next = nextShare[current ?? 'none']
-      return next ? { ...rest, [id]: next } : rest
-    })
-  }
+  // Частые — по приёмам последних 30 дней до показанного дня
+  const from = new Date(day + 'T00:00')
+  from.setDate(from.getDate() - FREQUENT_DAYS)
+  const counts = new Map<string, number>()
+  for (const m of meals) if (new Date(m.day + 'T00:00') >= from) for (const i of m.items) counts.set(i.productId, (counts.get(i.productId) ?? 0) + 1)
+  const frequent = [...counts]
+    .filter(([id]) => productById.has(id))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'))
+    .slice(0, FREQUENT_COUNT)
+    .map(([id]) => productById.get(id)!)
 
-  async function add() {
-    const product = await createProduct(newName.trim(), newType as FoodType)
-    setItems((i) => ({ ...i, [product.id]: 'main' }))
-    setNewName('')
-    setNewType('')
+  const q = normalize(query.trim())
+  const found = q ? catalog.map((c) => ({ ...c, products: normalize(c.name).includes(q) ? c.products : c.products.filter((p) => normalize(p.name).includes(q)) })).filter((c) => c.products.length) : []
+
+  function tap(id: string) {
+    // Продукт остаётся на своём месте в «В приёме», пока его не уберут
+    setItems((all) => {
+      const next = nextShare[all[id] ?? 'none']
+      return next ? { ...all, [id]: next } : Object.fromEntries(Object.entries(all).filter(([k]) => k !== id))
+    })
   }
 
   async function save() {
@@ -44,47 +57,96 @@ export function MealSheet({ day, meal, products, onClose }: { day: string; meal:
   }
 
   const chip = 'rounded-full px-3 py-1.5 text-sm'
+  const chips = (products: CatalogProduct[]) => (
+    <div className="flex flex-wrap gap-1.5">
+      {products.map((p) => (
+        <button key={p.id} type="button" className={`${chip} ${items[p.id] ? shareClass(items[p.id]) : 'bg-stone-100 text-stone-700'}`} onClick={() => tap(p.id)}>
+          {p.name}
+        </button>
+      ))}
+    </div>
+  )
+  const selected = Object.keys(items).flatMap((id) => productById.get(id) ?? [])
 
   return (
     <Sheet onClose={close}>
-      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
-        Касание:
-        {shares.map((s) => (
-          <span key={s.id} className={`rounded-full px-2 py-0.5 ${s.className}`}>
-            {s.name}
-          </span>
-        ))}
-        → убрать
+      <div className="sticky -top-4 z-10 -mx-4 -mt-4 bg-white px-4 pt-4 pb-2">
+        <div className="relative">
+          <input
+            type="search"
+            value={query}
+            placeholder="Найти продукт"
+            onChange={(e) => setQuery(e.target.value)}
+            className="w-full rounded-xl bg-stone-100 px-3 py-2 pr-9 outline-none [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query && (
+            <button type="button" aria-label="Очистить поиск" className="absolute inset-y-0 right-0 px-3 text-stone-400" onClick={() => setQuery('')}>
+              ✕
+            </button>
+          )}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
+          Касание:
+          {shares.map((s) => (
+            <span key={s.id} className={`rounded-full px-2 py-0.5 ${s.className}`}>
+              {s.name}
+            </span>
+          ))}
+          → убрать
+        </div>
       </div>
-      {foodTypes.map((t) => {
-        const own = products.filter((p) => p.type === t.id).sort((a, b) => a.name.localeCompare(b.name, 'ru'))
-        if (own.length === 0) return null
-        return (
-          <div key={t.id} className="mb-3">
-            <div className="mb-1.5 text-xs text-stone-500">{t.name}</div>
-            <div className="flex flex-wrap gap-1.5">
-              {own.map((p) => (
-                <button key={p.id} type="button" className={`${chip} ${items[p.id] ? shareClass(items[p.id]) : 'bg-stone-100 text-stone-700'}`} onClick={() => tap(p.id)}>
-                  {p.name}
-                </button>
-              ))}
+
+      {selected.length > 0 && (
+        <div className="mb-3">
+          <div className="mb-1.5 text-xs text-stone-500">В приёме</div>
+          {chips(selected)}
+        </div>
+      )}
+
+      {q ? (
+        found.length === 0 ? (
+          <p className="mb-3 text-sm text-stone-400">Ничего не нашлось — отметьте «Другое…» в подходящей категории</p>
+        ) : (
+          found.map((c) => (
+            <div key={c.name} className="mb-3">
+              <div className="mb-1.5 text-xs text-stone-500">{c.name}</div>
+              {chips(c.products)}
             </div>
-          </div>
+          ))
         )
-      })}
-      <form
-        className="mb-1 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (newName.trim() && newType) void add()
-        }}
-      >
-        <input value={newName} placeholder="Новый продукт" onChange={(e) => setNewName(e.target.value)} className="min-w-0 flex-1 rounded-xl bg-stone-100 px-3 py-2 outline-none" />
-        <TypeSelect label="Тип нового продукта" value={newType} onChange={setNewType} />
-        <button type="submit" aria-label="Добавить продукт" disabled={!newName.trim() || !newType} className="w-10 rounded-xl bg-stone-900 text-white disabled:opacity-30">
-          +
-        </button>
-      </form>
+      ) : (
+        <>
+          {frequent.length > 0 && (
+            <div className="mb-3">
+              <div className="mb-1.5 text-xs text-stone-500">Частые</div>
+              {chips(frequent)}
+            </div>
+          )}
+          <ul className="mb-1">
+            {catalog.map((c) => {
+              const isOpen = open.includes(c.name)
+              const picked = c.products.filter((p) => items[p.id]).length
+              return (
+                <li key={c.name} className="border-t border-stone-100">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between py-2.5 text-left text-sm"
+                    onClick={() => setOpen((o) => (isOpen ? o.filter((n) => n !== c.name) : [...o, c.name]))}
+                  >
+                    <span>
+                      {c.name} {picked > 0 && <span className="text-leaf">· {picked}</span>}
+                    </span>
+                    <svg viewBox="0 0 24 24" className={`size-4 text-stone-400 transition-transform ${isOpen ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m9 18 6-6-6-6" />
+                    </svg>
+                  </button>
+                  {isOpen && <div className="pb-3">{chips(c.products)}</div>}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
 
       <div className="sticky -bottom-[max(1rem,env(safe-area-inset-bottom))] -mx-4 mt-3 bg-white px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="mb-1.5 text-xs text-stone-500">Размер — относительно обычного приёма</div>

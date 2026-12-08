@@ -49,7 +49,6 @@ export default function App() {
   const marks = useLiveQuery(() => db.marks.where('day').between(weekFrom, weekTo, true, false).toArray(), [weekFrom, weekTo])
   const foodNorms = useLiveQuery(() => db.foodNorms.toArray())
   const tags = useLiveQuery(() => db.tags.orderBy('createdAt').toArray())
-  const products = useLiveQuery(() => db.products.toArray())
   const diversityNorms = useLiveQuery(() => db.diversityNorms.toArray())
   const weights = useLiveQuery(() => db.weights.toArray())
 
@@ -60,15 +59,14 @@ export default function App() {
   const [weighing, setWeighing] = useState(false)
 
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
-  if (!meals || !marks || !foodNorms || !tags || !products || !diversityNorms || !weights) return <div ref={root} className="min-h-dvh" />
+  if (!meals || !marks || !foodNorms || !tags || !diversityNorms || !weights) return <div ref={root} className="min-h-dvh" />
 
   const today = dayKey(now)
   const shownDay = dayKey(start)
   const weekDays = Array.from({ length: 7 }, (_, i) => dayKey(addDays(startOfWeek(start), i)))
-  const byDay = foodByDay(meals, products)
+  const byDay = foodByDay(meals)
   const baseline = foodBaseline(byDay, today)
   const normsOn = (day: string) => normsAt(baseline, foodNorms, weights, day)
-  const untyped = products.some((p) => !p.type)
 
   const tabClass = (active: boolean) => `shrink-0 rounded-full px-3 py-1.5 text-sm ${active ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`
   const arrowClass = 'flex size-9 items-center justify-center rounded-full disabled:opacity-30'
@@ -122,14 +120,8 @@ export default function App() {
 
         {unit === 'day' && <WeightEntry day={shownDay} today={today} weights={weights} onOpen={() => setWeighing(true)} />}
 
-        {untyped && (
-          <button type="button" className="mb-2 rounded-2xl bg-amber-100 px-4 py-3 text-left text-sm text-amber-900" onClick={() => setSettings(true)}>
-            Не у всех продуктов из старого списка выбран тип — выберите его в настройках
-          </button>
-        )}
-
         <FoodSummary days={unit === 'day' ? [shownDay] : weekDays} period={unit === 'day' ? 'дня' : 'недели'} today={today} byDay={byDay} normsOn={normsOn} baseline={baseline} />
-        {unit === 'day' && <MealList meals={meals.filter((m) => m.day === shownDay)} products={products} onOpen={(meal) => setMealSheet({ meal })} />}
+        {unit === 'day' && <MealList meals={meals.filter((m) => m.day === shownDay)} onOpen={(meal) => setMealSheet({ meal })} />}
 
         {unit === 'week' && <WeightTrend end={trendEnd} today={today} weights={weights} byDay={byDay} normsOn={normsOn} foodNorms={foodNorms} />}
 
@@ -138,7 +130,6 @@ export default function App() {
           shownDay={shownDay}
           weekDays={weekDays}
           now={now}
-          products={products}
           meals={meals}
           norm={diversityAt(diversityNorms, dayKey(trendEnd))}
         />
@@ -174,9 +165,9 @@ export default function App() {
         </div>
       </div>
 
-      {settings && <SettingsPage foodNorms={foodNorms} diversityNorms={diversityNorms} products={products} today={today} tags={tags} onClose={() => setSettings(false)} />}
+      {settings && <SettingsPage foodNorms={foodNorms} diversityNorms={diversityNorms} today={today} tags={tags} onClose={() => setSettings(false)} />}
       {addingTag && <TagSheet day={shownDay} onClose={() => setAddingTag(false)} />}
-      {mealSheet && <MealSheet day={shownDay} meal={mealSheet.meal} products={products} onClose={() => setMealSheet(null)} />}
+      {mealSheet && <MealSheet day={shownDay} meal={mealSheet.meal} meals={meals} onClose={() => setMealSheet(null)} />}
       {weighing && <WeightSheet day={shownDay} weight={weights.find((w) => w.day === shownDay)} onClose={() => setWeighing(false)} />}
       <ErrorToast />
     </>

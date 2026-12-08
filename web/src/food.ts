@@ -1,19 +1,6 @@
-import type { FoodNorm, Meal, Product, Weight } from './db'
+import { productById } from './catalog'
+import type { FoodNorm, Meal, Weight } from './db'
 import { addDays, dayKey, dayNumber } from './periods'
-
-export type FoodType = 'meat' | 'dairy' | 'cheese' | 'grains' | 'bread' | 'veggies' | 'fruits' | 'dense'
-
-// Типы продуктов зашиты; за типом — средние ккал и белок на 100 г. Пользователь чисел не видит: оценка грубая
-export const foodTypes: { id: FoodType; name: string; kcal: number; protein: number }[] = [
-  { id: 'meat', name: 'Мясо, птица, рыба', kcal: 180, protein: 22 },
-  { id: 'dairy', name: 'Яйца, творог, молочное', kcal: 110, protein: 10 },
-  { id: 'cheese', name: 'Сыр, колбаса', kcal: 320, protein: 20 },
-  { id: 'grains', name: 'Крупы, макароны, картошка', kcal: 120, protein: 3.5 },
-  { id: 'bread', name: 'Хлеб, выпечка', kcal: 280, protein: 8 },
-  { id: 'veggies', name: 'Овощи и зелень', kcal: 30, protein: 1.5 },
-  { id: 'fruits', name: 'Фрукты и ягоды', kcal: 55, protein: 0.8 },
-  { id: 'dense', name: 'Орехи, масло, сладкое', kcal: 600, protein: 8 },
-]
 
 // Доля продукта относительно других продуктов приёма; вес доли делится на сумму весов приёма.
 // Доля видна цветом продукта
@@ -39,31 +26,30 @@ export const sizes: { id: Size; name: string; grams: number }[] = [
 export type Food = { energy: number; protein: number; produce: number }
 export type Norms = { energy: number | null; protein: number | null; produce: number | null }
 const empty: Food = { energy: 0, protein: 0, produce: 0 }
-const produceTypes: FoodType[] = ['veggies', 'fruits']
 
-function mealFood(meal: Meal, types: Map<string, FoodType | undefined>): Food {
+// Граммы продуктов — доли размера приёма; продукт не из списка не считается
+function mealFood(meal: Meal): Food {
   const grams = sizes.find((s) => s.id === meal.size)!.grams
   const items = meal.items.flatMap((i) => {
-    const type = foodTypes.find((t) => t.id === types.get(i.productId))
-    return type ? [{ type, weight: shares.find((s) => s.id === i.share)!.weight }] : []
+    const product = productById.get(i.productId)
+    return product ? [{ product, weight: shares.find((s) => s.id === i.share)!.weight }] : []
   })
   const total = items.reduce((s, i) => s + i.weight, 0)
-  return items.reduce((f, i) => {
-    const g = grams * (i.weight / total)
+  return items.reduce((f, { product, weight }) => {
+    const g = grams * (weight / total)
     return {
-      energy: f.energy + (g * i.type.kcal) / 100,
-      protein: f.protein + (g * i.type.protein) / 100,
-      produce: f.produce + (produceTypes.includes(i.type.id) ? g : 0),
+      energy: f.energy + (g * product.kcal) / 100,
+      protein: f.protein + (g * product.protein) / 100,
+      produce: f.produce + g * product.produce,
     }
   }, empty)
 }
 
 // Оценка еды по дням, где были приёмы
-export function foodByDay(meals: Meal[], products: Product[]) {
-  const types = new Map(products.map((p) => [p.id, p.type]))
+export function foodByDay(meals: Meal[]) {
   const byDay = new Map<string, Food>()
   for (const m of meals) {
-    const f = mealFood(m, types)
+    const f = mealFood(m)
     const d = byDay.get(m.day) ?? empty
     byDay.set(m.day, { energy: d.energy + f.energy, protein: d.protein + f.protein, produce: d.produce + f.produce })
   }

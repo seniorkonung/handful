@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { FoodType, Share, Size } from './food'
+import type { Share, Size } from './food'
 
 // Пользовательская пометка дня, например «омега-3» или «витамин D»
 export type Tag = {
@@ -15,15 +15,7 @@ export type Mark = {
   tagId: string
 }
 
-// Продукт из списка пользователя; у продуктов из старого списка типа нет, пока его не выберут в настройках
-export type Product = {
-  id: string
-  name: string
-  type?: FoodType
-  createdAt: number
-}
-
-// Приём пищи: продукты с долями и размер относительно обычного приёма
+// Приём пищи: продукты из списка приложения с долями и размер относительно обычного приёма; productId — название продукта
 export type Meal = {
   id: string
   day: string
@@ -55,7 +47,6 @@ export type Weight = {
 export const db = new Dexie('handful') as Dexie & {
   tags: EntityTable<Tag, 'id'>
   marks: EntityTable<Mark, 'id'>
-  products: EntityTable<Product, 'id'>
   meals: EntityTable<Meal, 'id'>
   foodNorms: EntityTable<FoodNorm, 'id'>
   diversityNorms: EntityTable<DiversityNorm, 'id'>
@@ -63,16 +54,18 @@ export const db = new Dexie('handful') as Dexie & {
 }
 
 // Без обратной совместимости (ADR 0002): схема объявлена одной версией, при изменении номер растёт,
-// а данные старой схемы не переносятся
-db.version(6).stores({
-  tags: 'id, createdAt',
-  marks: 'id, day, tagId',
-  products: 'id, createdAt',
-  meals: 'id, day',
-  foodNorms: 'id',
-  diversityNorms: 'id',
-  weights: 'day',
-})
+// а данные старой схемы не переносятся. Приёмы старой схемы ссылаются на продукты пользователя,
+// которых больше нет, поэтому они удаляются, а не остаются пустыми
+db.version(7)
+  .stores({
+    tags: 'id, createdAt',
+    marks: 'id, day, tagId',
+    meals: 'id, day',
+    foodNorms: 'id',
+    diversityNorms: 'id',
+    weights: 'day',
+  })
+  .upgrade((tx) => tx.table('meals').clear())
 
 export async function markDay(day: string, tagId: string) {
   await db.marks.put({ id: `${day}:${tagId}`, day, tagId })
@@ -94,25 +87,6 @@ export async function deleteTag(id: string) {
   await db.transaction('rw', db.tags, db.marks, async () => {
     await db.marks.where('tagId').equals(id).delete()
     await db.tags.delete(id)
-  })
-}
-
-export async function createProduct(name: string, type: FoodType) {
-  const product: Product = { id: crypto.randomUUID(), name, type, createdAt: Date.now() }
-  await db.products.add(product)
-  return product
-}
-
-// Продукт пропадает из всех приёмов; приём без продуктов удаляется
-export async function deleteProduct(id: string) {
-  await db.transaction('rw', db.products, db.meals, async () => {
-    const meals = await db.meals.filter((m) => m.items.some((i) => i.productId === id)).toArray()
-    for (const m of meals) {
-      const items = m.items.filter((i) => i.productId !== id)
-      if (items.length) await db.meals.update(m.id, { items })
-      else await db.meals.delete(m.id)
-    }
-    await db.products.delete(id)
   })
 }
 

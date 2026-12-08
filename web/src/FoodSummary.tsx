@@ -1,4 +1,4 @@
-import type { Meal, Product } from './db'
+import type { Meal } from './db'
 import { BASELINE_DAYS, baselineDay, fulfilment, shareClass, sizes, type Baseline, type Food, type Norms } from './food'
 
 type Props = {
@@ -51,8 +51,7 @@ export function FoodSummary({ days, period, today, byDay, normsOn, baseline }: P
 }
 
 // Приёмы пищи дня: размер и продукты, доля продукта видна по цвету; касание открывает приём
-export function MealList({ meals, products, onOpen }: { meals: Meal[]; products: Product[]; onOpen: (meal: Meal | undefined) => void }) {
-  const names = new Map(products.map((p) => [p.id, p.name]))
+export function MealList({ meals, onOpen }: { meals: Meal[]; onOpen: (meal: Meal | undefined) => void }) {
   return (
     <ul className="mt-2 flex flex-col gap-2">
       {meals.map((m) => (
@@ -62,7 +61,7 @@ export function MealList({ meals, products, onOpen }: { meals: Meal[]; products:
             <div className="flex flex-wrap gap-1">
               {m.items.map((i) => (
                 <span key={i.productId} className={`rounded-full px-2 py-0.5 text-xs ${shareClass(i.share)}`}>
-                  {names.get(i.productId)}
+                  {i.productId}
                 </span>
               ))}
             </div>
