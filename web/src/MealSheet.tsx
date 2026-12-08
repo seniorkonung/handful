@@ -33,8 +33,10 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
     .slice(0, FREQUENT_COUNT)
     .map(([id]) => productById.get(id)!)
 
-  const q = normalize(query.trim())
-  const found = q ? catalog.map((c) => ({ ...c, products: normalize(c.name).includes(q) ? c.products : c.products.filter((p) => normalize(p.name).includes(q)) })).filter((c) => c.products.length) : []
+  // Слова запроса ищутся в любом порядке: «арахисовое масло» находит «Масло арахисовое»
+  const words = normalize(query).split(/\s+/).filter(Boolean)
+  const matches = (name: string) => words.every((w) => normalize(name).includes(w))
+  const found = words.length ? catalog.map((c) => ({ ...c, products: matches(c.name) ? c.products : c.products.filter((p) => matches(p.name)) })).filter((c) => c.products.length) : []
 
   function tap(id: string) {
     // Продукт остаётся на своём месте в «В приёме», пока его не уберут
@@ -103,7 +105,7 @@ export function MealSheet({ day, meal, meals, onClose }: { day: string; meal: Me
         </div>
       )}
 
-      {q ? (
+      {words.length ? (
         found.length === 0 ? (
           <p className="mb-3 text-sm text-stone-400">Ничего не нашлось — отметьте «Другое…» в подходящей категории</p>
         ) : (
