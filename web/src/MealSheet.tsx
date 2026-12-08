@@ -48,7 +48,7 @@ export function MealSheet({ day, meal, products, onClose }: { day: string; meal:
   return (
     <Sheet onClose={close}>
       <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
-        Нажатие на продукт меняет его долю в приёме:
+        Касание:
         {shares.map((s) => (
           <span key={s.id} className={`rounded-full px-2 py-0.5 ${s.className}`}>
             {s.name}
