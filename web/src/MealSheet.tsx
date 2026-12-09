@@ -9,7 +9,8 @@ const nextShare: Record<Share | 'none', Share | undefined> = { none: 'main', mai
 const FREQUENT_DAYS = 30
 const FREQUENT_COUNT = 12
 
-const normalize = (s: string) => s.toLowerCase().replaceAll('ё', 'е')
+// Поиск не различает «ё» и «е» и удвоенные буквы: «квашенная» находит «квашеная»
+const normalize = (s: string) => s.toLowerCase().replaceAll('ё', 'е').replace(/(.)\1+/g, '$1')
 
 // Клавиатура открыта: видимая область заметно ниже самой высокой за время показа экрана
 function useKeyboardOpen() {

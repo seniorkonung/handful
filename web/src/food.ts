@@ -27,16 +27,19 @@ export type Food = { energy: number; protein: number; produce: number }
 export type Norms = { energy: number | null; protein: number | null; produce: number | null }
 const empty: Food = { energy: 0, protein: 0, produce: 0 }
 
-// Граммы продуктов — доли размера приёма; продукт не из списка не считается
-function mealFood(meal: Meal): Food {
+// Граммы каждого продукта приёма — доли размера приёма; продукт не из списка не считается
+export function mealGrams(meal: Meal) {
   const grams = sizes.find((s) => s.id === meal.size)!.grams
   const items = meal.items.flatMap((i) => {
     const product = productById.get(i.productId)
     return product ? [{ product, weight: shares.find((s) => s.id === i.share)!.weight }] : []
   })
   const total = items.reduce((s, i) => s + i.weight, 0)
-  return items.reduce((f, { product, weight }) => {
-    const g = grams * (weight / total)
+  return items.map(({ product, weight }) => ({ product, grams: grams * (weight / total) }))
+}
+
+function mealFood(meal: Meal): Food {
+  return mealGrams(meal).reduce((f, { product, grams: g }) => {
     return {
       energy: f.energy + (g * product.kcal) / 100,
       protein: f.protein + (g * product.protein) / 100,

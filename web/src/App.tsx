@@ -6,6 +6,7 @@ import { ErrorToast } from './ErrorToast'
 import { foodByDay, normsAt, planAt } from './food'
 import { FoodSummary, MealList } from './FoodSummary'
 import { MealSheet } from './MealSheet'
+import { Micronutrients } from './Micronutrients'
 import { addDays, dayKey, periodLabel, periodOf, startOfDay, startOfWeek, type Unit } from './periods'
 import { SettingsPage } from './SettingsPage'
 import { TagSheet } from './TagSheet'
@@ -124,6 +125,8 @@ export default function App() {
         {unit === 'day' && <MealList meals={meals.filter((m) => m.day === shownDay)} onOpen={(meal) => setMealSheet({ meal })} />}
 
         {unit === 'week' && <WeightTrend end={trendEnd} today={today} history={history} byDay={byDay} normsOn={normsOn} />}
+
+        {unit === 'week' && <Micronutrients end={trendEnd} today={today} meals={meals} />}
 
         <Diversity
           unit={unit}
